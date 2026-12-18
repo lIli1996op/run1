@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lili 老师工作台</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👩‍🏫</text></svg>">
-  <!-- 表格解析/导出（XLSX）与 Word 预览（mammoth），离线时自动降级为 CSV / 下载 -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js" defer></script>
+  <!-- 表格解析/导出（XLSX）与 Word 预览（mammoth）：已本地化，不再依赖外网 CDN -->
+  <script src="assets/vendor/xlsx.full.min.js" defer></script>
+  <script src="assets/vendor/mammoth.browser.min.js" defer></script>
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
@@ -21,7 +21,7 @@
         </div>
       </div>
       <nav class="nav" id="nav"></nav>
-      <div class="side-foot">数据本地存储 · 与工作台权限一致</div>
+      <div class="side-foot">数据本地存储 · 可在「数据」中备份与迁移</div>
     </aside>
 
     <main class="main">
@@ -49,6 +49,9 @@
   <script src="assets/js/modules.js"></script>
   <script src="assets/js/auth.js"></script>
   <script src="assets/js/app.js"></script>
+  <!-- 打包组件（本地）与功能增强层：原页面代码零改动，增强全部在这一层 -->
+  <script src="assets/vendor/jszip.min.js"></script>
+  <script src="assets/js/enhance.js"></script>
   <script>
     document.getElementById('menu-btn').addEventListener('click', function () {
       document.querySelector('.app').classList.toggle('nav-collapsed');
