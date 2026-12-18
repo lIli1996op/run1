@@ -2084,6 +2084,12 @@
       '.gm-bak-stat{font-size:13px;color:#243b53;background:#fff;border:1px solid #e5eaf2;border-radius:12px;padding:10px 12px;line-height:1.9;}',
       '.gm-bak-stat b{color:#0d9488;}',
       '.gm-bak-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;}',
+      '.gm-fmt{display:flex;flex-direction:column;gap:8px;width:100%;}',
+      '.gm-fmt-i{display:flex;gap:9px;align-items:flex-start;border:1px solid #e5eaf2;border-radius:10px;padding:9px 11px;cursor:pointer;font-weight:400;background:#fff;}',
+      '.gm-fmt-i input{margin-top:3px;flex:none;}',
+      '.gm-fmt-i span{font-size:12.5px;color:#64748b;line-height:1.6;}',
+      '.gm-fmt-i b{display:block;font-size:13px;color:#243b53;margin-bottom:1px;}',
+      '.gm-fmt-i:has(input:checked){border-color:#2dd4bf;background:rgba(45,212,191,.06);}',
       '.gm-bak-log{font-size:12px;color:#0d9488;min-height:18px;margin-top:10px;}'
     ].join('\n');
     document.head.appendChild(st);
@@ -2218,6 +2224,7 @@
         '<button class="btn btn-primary" id="gm-bak-export" type="button">💾 下载完整备份</button>' +
         '<button class="btn" id="gm-bak-import" type="button">📥 从备份恢复</button>' +
         '<button class="btn" id="gm-bak-cloud" type="button">☁ 云同步</button>' +
+        '<button class="btn" id="gm-bak-report" type="button">📱 导出汇报版</button>' +
         '<button class="btn" id="gm-bak-wipe" type="button" style="color:#c0392b;border-color:#f3c9c4">🧹 清空数据（新学期）</button>' +
       '</div>' +
       '<div class="gm-bak-log" id="gm-bak-log"></div>' +
@@ -2230,7 +2237,7 @@
       onMount: function (ctx) {
         const log = function (msg) { const el = ctx.body.querySelector('#gm-bak-log'); if (el) el.textContent = msg || ''; };
         const setBusy = function (busy, label) {
-          ['gm-bak-export', 'gm-bak-import', 'gm-bak-wipe', 'gm-bak-cloud'].forEach(function (id) {
+          ['gm-bak-export', 'gm-bak-import', 'gm-bak-wipe', 'gm-bak-cloud', 'gm-bak-report'].forEach(function (id) {
             const b = ctx.body.querySelector('#' + id);
             if (b) b.disabled = busy;
           });
@@ -2247,10 +2254,16 @@
           files.forEach(function (f) { totalSize += (f.size || (f.blob && f.blob.size) || 0); });
           const names = {
             laifang: '来访辅导', pinxuan: '品宣工作', waichu: '外出学习',
-            huodong: '团员活动', zhuanjie: '团员转接', xinli: '心理文件'
+            huodong: '团员活动', zhuanjie: '团员转接', xinli: '心理文件', mingdan: '成员名单'
           };
+          const modsNow = loadMods();
           const parts = Object.keys(byStore).map(function (k) {
-            return (names[k] || k.replace(/^gmmod_/, '自定义·')) + ' <b>' + byStore[k] + '</b> 条';
+            let label = names[k];
+            if (!label && k.indexOf('gmmod_') === 0) {
+              const mk = k.slice(6);
+              label = (modsNow[mk] && modsNow[mk].label) || ('自定义·' + mk);
+            }
+            return (label || k) + ' <b>' + byStore[k] + '</b> 条';
           });
           ctx.body.querySelector('#gm-bak-stat').innerHTML =
             '当前设备：共 <b>' + items.length + '</b> 条记录 · <b>' + files.length + '</b> 个附件（' + humanSize(totalSize) + '）· 日历事项 <b>' + days.length + '</b> 天' +
@@ -2278,6 +2291,7 @@
         const fileInput = ctx.body.querySelector('#gm-bak-file');
         ctx.body.querySelector('#gm-bak-import').addEventListener('click', function () { fileInput.click(); });
         ctx.body.querySelector('#gm-bak-cloud').addEventListener('click', function () { openCloudPanel(); });
+        ctx.body.querySelector('#gm-bak-report').addEventListener('click', function () { openReportPanel(); });
         fileInput.addEventListener('change', function () {
           const f = fileInput.files && fileInput.files[0];
           fileInput.value = '';
@@ -2751,6 +2765,638 @@
   }
 
   // ================= 启动（等待页面脚本就绪） =================
+  // ================= 段 D：导出「汇报版」离线单文件 =================
+  //  用途：期末汇报 / 会议室一体机 / 临时借别人电脑 —— 生成一个自带全部数据的 HTML
+  //  特点：无外部依赖、可离线打开、可打印成 PDF、图片内联压缩
+  const RPT_STORES = [
+    ['laifang', '来访辅导'],
+    ['pinxuan', '品宣工作'],
+    ['waichu', '外出学习'],
+    ['huodong', '团员活动'],
+    ['mingdan', '成员名单'],
+    ['zhuanjie', '团员转接'],
+    ['xinli', '心理文件']
+  ];
+  const RPT_LABEL = {
+    theme: '主题', name: '姓名', date: '日期', place: '地点', count: '次数',
+    content: '内容', gender: '性别', age: '年龄', className: '班级',
+    visitTime: '来访时间', problem: '问题类型', record: '辅导记录',
+    category: '分类', remark: '备注', role: '分工', note: '说明'
+  };
+  const RPT_TITLE_KEYS = ['theme', 'name', 'category'];
+  const RPT_DATE_FULL = ['visitTime', 'date', 'time'];
+  const RPT_DATE_KEYS = ['date', 'visitTime', 'time'];
+  const RPT_BODY_KEYS = ['content', 'record', 'remark', 'note'];
+
+  function rptEsc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function rptDate(it) {
+    const d = it.data || {};
+    for (let i = 0; i < RPT_DATE_KEYS.length; i++) {
+      const v = d[RPT_DATE_KEYS[i]];
+      if (v) return String(v).slice(0, 10);
+    }
+    if (it.createdAt) {
+      const t = new Date(it.createdAt);
+      return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+    }
+    return '';
+  }
+
+  function rptDateFull(it) {
+    const d = it.data || {};
+    for (let i = 0; i < RPT_DATE_FULL.length; i++) {
+      const v = d[RPT_DATE_FULL[i]];
+      if (v) return String(v);
+    }
+    return rptDate(it);
+  }
+
+  function rptTitle(it) {
+    const d = it.data || {};
+    for (let i = 0; i < RPT_TITLE_KEYS.length; i++) {
+      const v = d[RPT_TITLE_KEYS[i]];
+      if (v) return String(v);
+    }
+    for (const k in d) {
+      if (d[k] && typeof d[k] === 'string') return d[k].slice(0, 40);
+    }
+    return '未命名记录';
+  }
+
+  // 把图片压到 maxSide 以内、转 JPEG，控制汇报文件体积
+  async function rptImage(blob, maxSide, quality) {
+    try {
+      if (!/^image\//i.test(blob.type || '')) return null;
+      const bmp = await createImageBitmap(blob);
+      let w = bmp.width, h = bmp.height;
+      const s = Math.min(1, maxSide / Math.max(w, h));
+      w = Math.max(1, Math.round(w * s));
+      h = Math.max(1, Math.round(h * s));
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      const cx = cv.getContext('2d');
+      cx.fillStyle = '#ffffff';
+      cx.fillRect(0, 0, w, h);
+      cx.drawImage(bmp, 0, 0, w, h);
+      if (bmp.close) bmp.close();
+      return cv.toDataURL('image/jpeg', quality);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // ---------- 汇报统计 ----------
+  const RPT_GRADE_ORDER = ['高一', '高二', '高三', '初一', '初二', '初三', '其他年级', '未填班级'];
+
+  function rptStats(groups) {
+    const lf = groups.laifang || [];
+    const people = {};
+    let chars = 0, words = 0;
+    const grade = {}, month = {};
+
+    lf.forEach(function (it) {
+      const d = it.data || {};
+      const nm = String(d.name || '').trim();
+      const cls = String(d.className || '').trim();
+      if (nm) people[nm + '|' + cls] = 1;
+
+      const txt = String(d.record || d.content || '').replace(/\s/g, '');
+      chars += txt.length;
+      if (d.record) words += 1;
+
+      const m = cls.match(/(高[一二三]|初[一二三])/);
+      const g = m ? m[1] : (cls ? '其他年级' : '未填班级');
+      grade[g] = (grade[g] || 0) + 1;
+
+      const ds = String(d.visitTime || d.date || rptDate(it) || '');
+      const k = ds.slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(k)) month[k] = (month[k] || 0) + 1;
+    });
+
+    return {
+      lfCount: lf.length,
+      people: Object.keys(people).length,
+      chars: chars,
+      recordCount: words,
+      grade: grade,
+      month: month,
+      px: (groups.pinxuan || []).length,
+      wc: (groups.waichu || []).length,
+      hd: (groups.huodong || []).length
+    };
+  }
+
+  function rptNum(n) {
+    n = n || 0;
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+
+  function rptBars(pairs, unit, total) {
+    if (!pairs.length) return '<div class="empty">暂无数据</div>';
+    let max = 0;
+    pairs.forEach(function (p) { if (p[1] > max) max = p[1]; });
+    let out = '';
+    pairs.forEach(function (p) {
+      const label = p[0], v = p[1];
+      const pct = max ? Math.round(v / max * 100) : 0;
+      const share = total ? Math.round(v / total * 100) : 0;
+      out += '<div class="br"><span class="bl">' + rptEsc(label) + '</span>'
+        + '<span class="bt"><i style="width:' + Math.max(pct, 3) + '%"></i></span>'
+        + '<span class="bv">' + v + ' ' + unit + ' · ' + share + '%</span></div>';
+    });
+    return out;
+  }
+
+  function rptMonthKey(k) {
+    const p = k.split('-');
+    return p.length === 2 ? (parseInt(p[1], 10) + ' 月') : k;
+  }
+
+  function rptMonthFill(map) {
+    const keys = Object.keys(map).sort();
+    if (keys.length < 2) return map;
+    const out = {};
+    const s = keys[0], e = keys[keys.length - 1];
+    let y = parseInt(s.slice(0, 4), 10), m = parseInt(s.slice(5, 7), 10);
+    const ey = parseInt(e.slice(0, 4), 10), em = parseInt(e.slice(5, 7), 10);
+    let guard = 0;
+    while ((y < ey || (y === ey && m <= em)) && guard++ < 60) {
+      const k = y + '-' + String(m).padStart(2, '0');
+      out[k] = map[k] || 0;
+      m++; if (m > 12) { m = 1; y++; }
+    }
+    return out;
+  }
+
+  function rptDashHtml(groups) {
+    const st = rptStats(groups);
+    const hasAny = st.lfCount || st.px || st.wc;
+    if (!hasAny) return '';
+    const gradeMap = {}; Object.keys(st.grade).forEach(function (k) { gradeMap[k] = st.grade[k]; });
+    const monthMap = rptMonthFill(st.month);
+
+    const gradePairs = RPT_GRADE_ORDER.filter(function (g) { return st.grade[g]; })
+      .map(function (g) { return [g, st.grade[g]]; });
+    Object.keys(st.grade).forEach(function (g) {
+      if (RPT_GRADE_ORDER.indexOf(g) < 0) gradePairs.push([g, st.grade[g]]);
+    });
+    const monthPairs = Object.keys(monthMap).sort().map(function (k) { return [rptMonthKey(k), monthMap[k]]; });
+
+    let h = '<section id="m-dash"><h2>数据概览<span class="cnt">按所选日期范围统计</span></h2>';
+    h += '<div class="kpis">';
+    h += '<div class="kpi"><b>' + st.people + '</b><span>辅导学生人数</span></div>';
+    h += '<div class="kpi"><b>' + rptNum(st.chars) + '</b><span>辅导记录总字数</span></div>';
+    h += '<div class="kpi"><b>' + st.lfCount + '</b><span>来访辅导次数</span></div>';
+    h += '<div class="kpi"><b>' + st.px + '</b><span>品宣推文</span></div>';
+    h += '<div class="kpi"><b>' + st.wc + '</b><span>外出学习</span></div>';
+    h += '</div>';
+    h += '<div class="charts">';
+    h += '<div class="chart"><h3>来访学生年级分布（' + st.lfCount + ' 人次）</h3>' + rptBars(gradePairs, '人次', st.lfCount) + '</div>';
+    h += '<div class="chart"><h3>来访时间分布（按月）</h3>' + rptBars(monthPairs, '人次', st.lfCount) + '</div>';
+    h += '</div>';
+    if (st.lfCount || st.px || st.wc) {
+      let note = '';
+      if (st.lfCount) {
+        note = '平均每条辅导记录 ' + Math.round(st.chars / Math.max(st.lfCount, 1)) + ' 字；'
+          + '人均来访 ' + (st.people ? (st.lfCount / st.people).toFixed(1) : '0') + ' 次（同名学生按「姓名＋班级」去重）。';
+      }
+      note += (note ? '　' : '') + '品宣推文、外出学习均按对应板块的记录条数统计。';
+      h += '<div class="dash-note">' + note + '</div>';
+    }
+    h += '</section>';
+    return h;
+  }
+
+  function rptHumanSize(n) {
+    n = n || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(0) + ' KB';
+    return (n / 1024 / 1024).toFixed(1) + ' MB';
+  }
+
+  function rptCss() {
+    return ''
+      + '*{box-sizing:border-box}'
+      + 'body{margin:0;background:#f4f6f8;color:#1f2933;font:16px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}'
+      + '.wrap{max-width:980px;margin:0 auto;padding:32px 24px 80px}'
+      + '.cover{background:#fff;border-radius:14px;padding:32px 28px;box-shadow:0 1px 3px rgba(16,24,40,.08);margin-bottom:22px}'
+      + '.cover h1{margin:0 0 6px;font-size:29px;letter-spacing:.5px}'
+      + '.cover .sub{color:#667085;font-size:15px}'
+      + '.stats{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}'
+      + '.stat{flex:1 1 130px;background:#f8fafc;border:1px solid #e4e7ec;border-radius:10px;padding:12px 14px}'
+      + '.stat b{display:block;font-size:24px;color:#175cd3;line-height:1.2}'
+      + '.stat span{color:#667085;font-size:13px}'
+      + '.toc{background:#fff;border-radius:14px;padding:18px 24px;margin-bottom:22px;box-shadow:0 1px 3px rgba(16,24,40,.08)}'
+      + '.toc h2{margin:0 0 10px;font-size:15px;color:#667085;font-weight:600;letter-spacing:1px}'
+      + '.toc a{display:inline-block;margin:0 14px 6px 0;color:#175cd3;text-decoration:none;font-size:15px}'
+      + '.toc a:hover{text-decoration:underline}'
+      + 'section{background:#fff;border-radius:14px;padding:26px 28px;margin-bottom:22px;box-shadow:0 1px 3px rgba(16,24,40,.08)}'
+      + 'section>h2{margin:0 0 4px;font-size:22px;border-left:5px solid #175cd3;padding-left:12px}'
+      + '.cnt{color:#98a2b3;font-size:14px;margin-left:8px;font-weight:400}'
+      + '.sec-desc{color:#667085;font-size:14px;margin:6px 0 18px 17px}'
+      + 'article{border-top:1px solid #eef1f4;padding:20px 0 6px}'
+      + 'article:first-of-type{border-top:none}'
+      + 'article h3{margin:0 0 4px;font-size:18px;color:#101828}'
+      + '.date{color:#667085;font-size:14px;margin-bottom:10px}'
+      + 'dl{display:grid;grid-template-columns:110px 1fr;gap:6px 14px;margin:10px 0}'
+      + 'dt{color:#667085;font-size:14px}'
+      + 'dd{margin:0;font-size:15px;white-space:pre-wrap;word-break:break-word}'
+      + '.body{background:#f9fafb;border-left:3px solid #d0d5dd;padding:12px 14px;border-radius:6px;margin:12px 0;white-space:pre-wrap;word-break:break-word;font-size:15px}'
+      + '.imgs{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}'
+      + '.imgs img{width:190px;height:140px;object-fit:cover;border-radius:8px;border:1px solid #e4e7ec;cursor:zoom-in;background:#f2f4f7}'
+      + '.imgs img.big{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:rgba(16,24,40,.92);z-index:99;cursor:zoom-out;border:none;border-radius:0}'
+      + '.files{margin-top:10px;font-size:14px;color:#475467}'
+      + '.files span{display:inline-block;background:#f2f4f7;border-radius:6px;padding:3px 9px;margin:0 8px 6px 0}'
+      + '.empty{color:#98a2b3;font-size:15px;padding:10px 0 16px}'
+      + '.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:12px;margin:16px 0 4px}'
+      + '.kpi{background:#f0f6ff;border:1px solid #d1e3ff;border-radius:10px;padding:14px 16px}'
+      + '.kpi b{display:block;font-size:26px;color:#175cd3;line-height:1.25;font-variant-numeric:tabular-nums}'
+      + '.kpi span{color:#475467;font-size:13px}'
+      + '.charts{display:flex;flex-wrap:wrap;gap:26px;margin-top:24px}'
+      + '.chart{flex:1 1 320px;min-width:270px}'
+      + '.chart h3{font-size:15px;color:#344054;margin:0 0 12px;font-weight:600}'
+      + '.br{display:flex;align-items:center;gap:10px;margin-bottom:9px;font-size:14px}'
+      + '.bl{width:66px;color:#475467;text-align:right;flex:none}'
+      + '.bt{flex:1;height:14px;background:#eef2f6;border-radius:7px;overflow:hidden}'
+      + '.bt i{display:block;height:100%;background:linear-gradient(90deg,#53b1fd,#1570ef);border-radius:7px}'
+      + '.bv{width:104px;color:#667085;font-size:13px;flex:none;font-variant-numeric:tabular-nums}'
+      + '.dash-note{color:#667085;font-size:14px;margin-top:18px;padding-top:14px;border-top:1px dashed #e4e7ec}'
+      + 'footer{text-align:center;color:#98a2b3;font-size:13px;padding:10px 0}'
+      + '.bar{position:fixed;right:22px;bottom:22px;z-index:98}'
+      + '.bar button{border:none;border-radius:999px;background:#175cd3;color:#fff;font-size:15px;padding:12px 22px;box-shadow:0 6px 16px rgba(23,92,211,.35);cursor:pointer}'
+      + '@media print{body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}.wrap{max-width:none;padding:0}.cover,.toc,section{box-shadow:none;border:none;border-radius:0;padding:0;margin:0 0 18px}.toc,.bar{display:none}section{page-break-before:auto}article{page-break-inside:avoid}section>h2{page-break-after:avoid}.imgs img{width:150px;height:110px}#m-dash{page-break-inside:avoid}}'
+      + '@media (max-width:640px){.wrap{padding:16px 12px 60px}.cover,section{padding:18px 16px}dl{grid-template-columns:88px 1fr}}';
+  }
+
+  // 统一取一条记录的附件引用（内置模块用 it.files，自定义板块用 data.__imgs/__docs/__sheets）
+  function rptAttachList(it) {
+    const out = [], seen = {};
+    [(it.files || [])].forEach(function (arr) {
+      arr.forEach(function (f) {
+        const id = (f && typeof f === 'object') ? f.id : f;
+        if (id && !seen[id]) { seen[id] = 1; out.push(f); }
+      });
+    });
+    const d = it.data || {};
+    ['__imgs', '__docs', '__sheets'].forEach(function (sec) {
+      (d[sec] || []).forEach(function (f) {
+        const id = (f && typeof f === 'object') ? f.id : f;
+        if (id && !seen[id]) { seen[id] = 1; out.push(f); }
+      });
+    });
+    return out;
+  }
+
+  function rptModTitle(mod, d) {
+    const fs = (mod && mod.fields) || [];
+    const topic = fs.filter(function (f) { return f.id === 'f_topic' || f.label === '主题'; })[0];
+    if (topic && d[topic.id]) return String(d[topic.id]);
+    for (let i = 0; i < fs.length; i++) {
+      const v = d[fs[i].id];
+      if (v && typeof v === 'string') return v.slice(0, 60);
+    }
+    return '未命名记录';
+  }
+
+  async function buildReport(opts) {
+    const from = opts && opts.from ? opts.from : '';
+    const to = opts && opts.to ? opts.to : '';
+    const withImages = !(opts && opts.noImages);
+    const wantPrint = !!(opts && opts.print);
+
+    const st = await Promise.all([idbAll('items'), idbAll('files'), idbAll('calendar')]);
+    const items = st[0] || [], files = st[1] || [], days = st[2] || [];
+    const fileMap = {};
+    files.forEach(function (f) { fileMap[f.id] = f; });
+
+    const modsAll = loadMods();
+    // 记录日期：自定义板块取它的日期字段，内置板块按内置字段，最后才退回创建时间
+    function isoDate(v) {
+      const t = String(v == null ? '' : v).trim();
+      return /^\d{4}-\d{1,2}-\d{1,2}/.test(t) ? t.slice(0, 10) : '';
+    }
+    function itemDate(it) {
+      const sk = it.store || '';
+      if (sk.indexOf('gmmod_') === 0) {
+        const m = modsAll[sk.slice(6)];
+        if (m) {
+          const dm = isoDate(rptModDate(m, it.data || {}));
+          if (dm) return dm;
+        }
+      } else {
+        const d = isoDate(rptDate(it));
+        if (d) return d;
+        return '';
+      }
+      if (it.createdAt) {
+        const t = new Date(it.createdAt);
+        return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+      }
+      return '';
+    }
+
+    const groups = {};
+    items.forEach(function (it) {
+      const d = itemDate(it);
+      if (from && d && d < from) return;
+      if (to && d && d > to) return;
+      const key = it.store || 'other';
+      (groups[key] = groups[key] || []).push(it);
+    });
+    Object.keys(groups).forEach(function (k) {
+      groups[k].sort(function (a, b) {
+        const da = itemDate(a), db2 = itemDate(b);
+        if (da !== db2) return db2 > da ? 1 : -1;
+        return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
+      });
+    });
+
+    // 板块清单：内置 + 自定义（自定义板块的数据在 gmmod_<key>）
+    const mods = modsAll;
+    const secs = [];
+    RPT_STORES.forEach(function (s) {
+      if ((groups[s[0]] || []).length) secs.push({ store: s[0], label: s[1], mod: null });
+    });
+    Object.keys(mods).forEach(function (k) {
+      const key = 'gmmod_' + k;
+      if ((groups[key] || []).length) {
+        secs.push({ store: key, label: (mods[k] && mods[k].label) || ('自定义板块 ' + k), mod: mods[k] });
+      }
+    });
+
+    let totalRec = 0, totalImg = 0, totalFile = 0;
+    const rangeList = [];
+    Object.keys(groups).forEach(function (k) {
+      totalRec += groups[k].length;
+      groups[k].forEach(function (it) {
+        totalImg += rptAttachList(it).length;
+        const d = itemDate(it); if (d) rangeList.push(d);
+      });
+    });
+    rangeList.sort();
+    const rangeText = rangeList.length
+      ? (rangeList[0] === rangeList[rangeList.length - 1] ? rangeList[0] : rangeList[0] + ' 至 ' + rangeList[rangeList.length - 1])
+      : '暂无记录';
+
+    let html = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
+      + '<meta name="viewport" content="width=device-width,initial-scale=1">'
+      + '<title>工作汇报 · ' + rptEsc(rangeText) + '</title>'
+      + '<style>' + rptCss() + '</style></head><body><div class="wrap">';
+
+    // 封面
+    html += '<div class="cover"><h1>工作汇报</h1>'
+      + '<div class="sub">' + rptEsc(rangeText) + '　·　导出时间 ' + rptEsc(fmtTime(Date.now())) + '</div>'
+      + '<div class="stats">'
+      + '<div class="stat"><b>' + totalRec + '</b><span>条工作记录</span></div>'
+      + '<div class="stat"><b>' + totalImg + '</b><span>个附件</span></div>'
+      + '<div class="stat"><b>' + (days.length || 0) + '</b><span>天日历事项</span></div>'
+      + '<div class="stat"><b>' + secs.length + '</b><span>个工作板块</span></div>'
+      + '</div></div>';
+
+    // 目录
+    if (secs.length) {
+      html += '<div class="toc"><h2>目录</h2>';
+      if (totalRec) html += '<a href="#m-dash">数据概览</a>';
+      secs.forEach(function (s) {
+        html += '<a href="#m-' + s.store + '">' + rptEsc(s.label) + '（' + (groups[s.store] || []).length + '）</a>';
+      });
+      html += '</div>';
+    }
+
+    // 数据概览
+    if (totalRec) html += rptDashHtml(groups);
+
+    // 各板块
+    for (let si = 0; si < secs.length; si++) {
+      const sec = secs[si];
+      const arr = groups[sec.store] || [];
+      html += '<section id="m-' + sec.store + '"><h2>' + rptEsc(sec.label)
+        + '<span class="cnt">' + arr.length + ' 条</span></h2>';
+
+      for (let i = 0; i < arr.length; i++) {
+        const it = arr[i];
+        const d = it.data || {};
+        const isMod = !!sec.mod;
+        const title = isMod ? rptModTitle(sec.mod, d) : rptTitle(it);
+        const dstr = isMod ? rptModDate(sec.mod, d) : rptDateFull(it);
+
+        html += '<article><h3>' + rptEsc(title) + '</h3>';
+        if (dstr) html += '<div class="date">' + rptEsc(dstr) + '</div>';
+
+        let dts = '';
+        if (isMod) {
+          (sec.mod.fields || []).forEach(function (f) {
+            if (f.id === 'f_topic' || f.label === '主题') return;
+            if (f.type === 'date' || f.type === 'daterange') return;
+            if (f.type === 'longtext') return;
+            const v = fmtVal(f, d);
+            if (!v) return;
+            dts += '<dt>' + rptEsc(f.label || f.id) + '</dt><dd>' + rptEsc(v) + '</dd>';
+          });
+        } else {
+          for (const k in d) {
+            if (RPT_TITLE_KEYS.indexOf(k) >= 0) continue;
+            if (RPT_BODY_KEYS.indexOf(k) >= 0) continue;
+            if (RPT_DATE_KEYS.indexOf(k) >= 0) continue;
+            if (k.indexOf('__') === 0) continue;
+            const v = d[k];
+            if (v === '' || v == null) continue;
+            dts += '<dt>' + rptEsc(RPT_LABEL[k] || k) + '</dt><dd>' + rptEsc(v) + '</dd>';
+          }
+        }
+        if (dts) html += '<dl>' + dts + '</dl>';
+
+        if (!isMod) {
+          for (let bi = 0; bi < RPT_BODY_KEYS.length; bi++) {
+            const bk = RPT_BODY_KEYS[bi];
+            if (d[bk]) html += '<div class="body">' + rptEsc(d[bk]) + '</div>';
+          }
+        } else {
+          (sec.mod.fields || []).forEach(function (f) {
+            if (f.type !== 'longtext') return;
+            if (d[f.id]) html += '<div class="body">' + rptEsc(d[f.id]) + '</div>';
+          });
+        }
+
+        // 附件
+        const fs = rptAttachList(it);
+        if (fs.length) {
+          let imgs = '', others = '';
+          for (let fi = 0; fi < fs.length; fi++) {
+            const ref = fs[fi];
+            const rid = (ref && typeof ref === 'object') ? ref.id : ref;
+            const rec = fileMap[rid];
+            if (!rec || !rec.blob) continue;
+            totalFile++;
+            const nm = rec.name || (ref && ref.name) || ('附件' + (fi + 1));
+            if (withImages && /^image\//i.test(rec.blob.type || '')) {
+              const url = await rptImage(rec.blob, 1400, 0.72);
+              if (url) { imgs += '<img src="' + url + '" alt="' + rptEsc(nm) + '" onclick="this.classList.toggle(\'big\')">'; continue; }
+            }
+            others += '<span>' + rptEsc(nm) + '（' + rptHumanSize(rec.blob.size) + '）</span>';
+          }
+          if (imgs) html += '<div class="imgs">' + imgs + '</div>';
+          if (others) html += '<div class="files">附件：' + others + '</div>';
+        }
+        html += '</article>';
+        if (i % 4 === 3) await new Promise(function (r) { setTimeout(r, 0); });
+      }
+      html += '</section>';
+    }
+
+    if (!totalRec) {
+      html += '<section><h2>暂无记录</h2><div class="empty">所选时间范围内没有工作记录。换个日期范围试试，或先在网页里录入内容。</div></section>';
+    }
+
+    html += '<footer>由「Lili 老师工作台」导出　·　共 ' + totalRec + ' 条记录、' + totalFile + ' 个附件　·　可离线打开</footer>'
+      + '</div>';
+
+    if (wantPrint) {
+      html += '<scr' + 'ipt>window.addEventListener("load",function(){setTimeout(function(){window.print()},700)});</scr' + 'ipt>';
+    } else {
+      html += '<div class="bar"><button onclick="window.print()">打印 / 存为 PDF</button></div>';
+    }
+    html += '</body></html>';
+    return { html: html, count: totalRec, files: totalFile, range: rangeText };
+  }
+
+  // 自定义板块的日期：第一个日期/日期区间字段
+  function rptModDate(mod, d) {
+    const fs = (mod && mod.fields) || [];
+    for (let i = 0; i < fs.length; i++) {
+      const f = fs[i];
+      if (f.type === 'date' && d[f.id]) return String(d[f.id]);
+      if (f.type === 'daterange' && d[f.id]) {
+        const e = d[f.id + '_end'];
+        return String(d[f.id]) + (e ? ' 至 ' + e : '');
+      }
+    }
+    return '';
+  }
+
+  function rptLoadH2C() {
+    return new Promise(function (res, rej) {
+      if (window.html2canvas) return res();
+      const s = document.createElement('script');
+      s.src = 'assets/vendor/html2canvas.min.js';
+      s.onload = function () { res(); };
+      s.onerror = function () { rej(new Error('图片组件加载失败，请检查网络后重试')); };
+      document.head.appendChild(s);
+    });
+  }
+
+  // 把报告渲染成一张长图
+  async function rptToImage(html, log) {
+    await rptLoadH2C();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const styleEl = doc.querySelector('style');
+    const stage = document.createElement('div');
+    stage.style.cssText = 'position:fixed;left:-12000px;top:0;width:900px;background:#f4f6f8;z-index:-1';
+    if (styleEl) {
+      const s2 = document.createElement('style');
+      s2.textContent = styleEl.textContent;
+      stage.appendChild(s2);
+    }
+    const inner = document.createElement('div');
+    inner.innerHTML = doc.body.innerHTML;
+    stage.appendChild(inner);
+    document.body.appendChild(stage);
+
+    try {
+      log('正在渲染图片（内容多时需要十几秒）…');
+      await new Promise(function (r) { setTimeout(r, 300); });
+      const h = stage.scrollHeight;
+      if (h > 22000) throw new Error('内容太长（约 ' + Math.round(h / 100) / 10 + ' 屏），图片会失真。建议改用 PDF，或勾选「不含图片」后再导出图片');
+      const canvas = await window.html2canvas(stage, {
+        scale: 1.5, backgroundColor: '#f4f6f8', logging: false, useCORS: true, windowWidth: 900
+      });
+      const blob = await new Promise(function (res) { canvas.toBlob(res, 'image/jpeg', 0.92); });
+      if (!blob) throw new Error('图片生成失败');
+      return blob;
+    } finally {
+      stage.remove();
+    }
+  }
+
+  function openReportPanel() {
+    const today = new Date();
+    const pad = function (n) { return String(n).padStart(2, '0'); };
+    const todayStr = today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate());
+    const body =
+      '<div class="gm-bak-note">' +
+        '生成一份<b>可离线打开</b>的工作汇报册，拷到 U 盘或发微信就能看，不需要联网、不需要登录。' +
+      '</div>' +
+      '<div class="form-row"><label>起始日期</label><input class="input" id="gm-rpt-from" type="date"></div>' +
+      '<div class="form-row"><label>结束日期</label><input class="input" id="gm-rpt-to" type="date" value="' + todayStr + '"></div>' +
+      '<div class="form-row full"><label style="display:flex;align-items:center;gap:8px;font-weight:400">' +
+        '<input type="checkbox" id="gm-rpt-noimg" style="width:auto"> 不含图片（文件更小，只有文字）</label></div>' +
+      '<div class="form-row full"><label>导出格式</label>' +
+        '<div class="gm-fmt">' +
+          '<label class="gm-fmt-i"><input type="radio" name="gm-rpt-fmt" value="html" checked><span><b>网页 HTML</b>可离线打开、点图片放大，推荐存档</span></label>' +
+          '<label class="gm-fmt-i"><input type="radio" name="gm-rpt-fmt" value="pdf"><span><b>PDF</b>弹出打印窗口，选「另存为 PDF」即可交材料</span></label>' +
+          '<label class="gm-fmt-i"><input type="radio" name="gm-rpt-fmt" value="jpg"><span><b>图片 JPG</b>一整张长图，适合发微信快速看</span></label>' +
+        '</div>' +
+      '</div>' +
+      '<div class="gm-bak-log" id="gm-rpt-log">日期留空表示全部；图片会压缩到适合投影的大小。</div>';
+    openStackedModal({
+      title: '📱 导出汇报版',
+      body: body,
+      footer: '<button class="btn" id="gm-rpt-cancel" type="button">取消</button>'
+        + '<button class="btn btn-primary" id="gm-rpt-go" type="button">开始生成</button>',
+      onMount: function (ctx) {
+        const log = function (m) { const el = ctx.body.querySelector('#gm-rpt-log'); if (el) el.textContent = m || ''; };
+        const btn = ctx.foot.querySelector('#gm-rpt-go');
+        const cancel = ctx.foot.querySelector('#gm-rpt-cancel');
+        cancel.addEventListener('click', ctx.close);
+        btn.addEventListener('click', async function () {
+          const from = (ctx.body.querySelector('#gm-rpt-from').value || '').trim();
+          const to = (ctx.body.querySelector('#gm-rpt-to').value || '').trim();
+          const noImages = ctx.body.querySelector('#gm-rpt-noimg').checked;
+          const fmtEl = ctx.body.querySelector('input[name="gm-rpt-fmt"]:checked');
+          const fmt = fmtEl ? fmtEl.value : 'html';
+          btn.disabled = true; cancel.disabled = true;
+          btn.textContent = '生成中…';
+          log('正在整理记录…');
+          try {
+            const r = await buildReport({ from: from, to: to, noImages: noImages, print: fmt === 'pdf' });
+            const base = '工作汇报_' + (from ? from + '_' : '') + (to || todayStr);
+            if (fmt === 'pdf') {
+              log('已打开打印窗口（' + r.count + ' 条记录）。在打印对话框里把「目标」选成「另存为 PDF」，再点保存。');
+              const blob = new Blob([r.html], { type: 'text/html;charset=utf-8' });
+              const url = URL.createObjectURL(blob);
+              const w = window.open(url, '_blank');
+              if (!w) throw new Error('浏览器拦住了新窗口，请允许本页弹出窗口后重试');
+              setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+              UI.toast('已打开打印窗口，选「另存为 PDF」');
+            } else if (fmt === 'jpg') {
+              const blob = await rptToImage(r.html, log);
+              saveBlob(blob, base + '.jpg');
+              log('已生成：' + base + '.jpg（' + r.count + ' 条记录，' + rptHumanSize(blob.size) + '）');
+              UI.toast('汇报长图已生成', 'success');
+            } else {
+              log('正在写入文件（' + r.count + ' 条记录，' + r.files + ' 个附件）…');
+              saveBlob(new Blob([r.html], { type: 'text/html;charset=utf-8' }), base + '.html');
+              log('已生成：' + base + '.html（' + r.count + ' 条记录，' + r.files + ' 个附件）');
+              UI.toast('汇报版已生成，去「下载」文件夹拿', 'success');
+            }
+          } catch (e) {
+            const m = (e && e.message) || String(e);
+            log('生成失败：' + m);
+            UI.toast('生成失败：' + m, 'error');
+          } finally {
+            btn.disabled = false; cancel.disabled = false;
+            btn.textContent = '再次生成';
+          }
+        });
+      }
+    });
+  }
+
   let tries = 0;
   function init() {
     const ready = window.DB && window.UI && window.Calendar && window.Auth && window.WaiChu && window.Pinxuan && window.APP;
