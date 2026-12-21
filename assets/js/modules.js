@@ -13,7 +13,7 @@ window.Pinxuan = {
   render: function (container) {
     const self = this;
     container.innerHTML =
-      '<div class="page-head"><div><h2>品宣工作</h2>' +
+      '<div class="page-head"><div>' +
       '<p class="page-desc">上传的图片与文档均支持在线预览与下载；必填主题 / 日期 / 简要内容，选填多张图片与多格式文档。</p></div></div>' +
       '<div class="toolbar">' +
       '<button class="btn btn-primary" id="px-add">＋ 新增</button>' +
@@ -217,7 +217,7 @@ window.WaiChu = {
   render: function (container) {
     const self = this;
     container.innerHTML =
-      '<div class="page-head"><div><h2>外出学习记录</h2>' +
+      '<div class="page-head"><div>' +
       '<p class="page-desc">记录外出学习主题、地点、时间与照片，可编辑学习内容介绍；以卡片形式展示，支持查看、编辑与照片下载。</p></div></div>' +
       '<div class="toolbar">' +
       '<button class="btn btn-primary" id="wc-add">＋ 新增记录</button>' +
@@ -450,7 +450,7 @@ window.LaiFang = {
   render: function (container) {
     const self = this;
     container.innerHTML =
-      '<div class="page-head"><div><h2>来访辅导</h2>' +
+      '<div class="page-head"><div>' +
       '<p class="page-desc">登记学生来访辅导信息，右栏可录入详细辅导记录；支持导出下载。</p></div></div>' +
       '<div class="toolbar"><button class="btn btn-primary" id="lf-add">＋ 新增来访</button>' +
       '<input class="input" id="lf-search" placeholder="搜索姓名 / 班级 / 问题类型…"></div>' +
@@ -588,7 +588,7 @@ window.XinLi = {
   ],
   render: function (container) {
     const self = this;
-    container.innerHTML = '<div class="page-head"><div><h2>校园心理文件</h2>' +
+    container.innerHTML = '<div class="page-head"><div>' +
       '<p class="page-desc">按分类管理校园心理健康文件：三特生材料、咨询室材料、危机干预、其他。支持在线预览、下载与删除。</p></div></div>' +
       '<div class="xinli-grid" id="xl-grid"></div>';
     const grid = container.querySelector('#xl-grid');

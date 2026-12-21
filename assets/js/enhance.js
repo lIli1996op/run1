@@ -1145,7 +1145,7 @@
     let view = mod.view || 'list';
     const ups = mod.uploads || {};
     container.innerHTML =
-      '<div class="page-head"><div><h2>' + esc(mod.label) + '</h2>' +
+      '<div class="page-head"><div>' +
       '<p class="page-desc">自定义板块：' + esc((mod.fields || []).map(function (f) { return f.label; }).join(' / ')) +
       (ups.img ? ' · 图片' : '') + (ups.doc ? ' · 文档' : '') + (ups.sheet ? ' · 表格' : '') + '</p></div></div>' +
       '<div class="toolbar">' +

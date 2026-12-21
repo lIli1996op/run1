@@ -8,7 +8,7 @@ window.RecordList = {
   render: function (container, config) {
     const self = this;
     container.innerHTML =
-      '<div class="page-head"><div><h2>' + UI.esc(config.title) + '</h2>' +
+      '<div class="page-head"><div>' +
       (config.desc ? '<p class="page-desc">' + UI.esc(config.desc) + '</p>' : '') + '</div></div>' +
       '<div class="toolbar">' +
       '<button class="btn btn-primary" id="rl-add">＋ 新增</button>' +
@@ -204,7 +204,7 @@ window.FileLibrary = {
   render: function (container, config) {
     const self = this;
     container.innerHTML =
-      '<div class="page-head"><div><h2>' + UI.esc(config.title) + '</h2>' +
+      '<div class="page-head"><div>' +
       (config.desc ? '<p class="page-desc">' + UI.esc(config.desc) + '</p>' : '') + '</div></div>' +
       '<div class="toolbar">' +
       (config.allowUpload !== false ? '<button class="btn btn-primary" id="fl-up">⬆ 上传文档</button>' : '') +
