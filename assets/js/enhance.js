@@ -2898,15 +2898,15 @@
 
   function rptBars(pairs, unit, total) {
     if (!pairs.length) return '<div class="empty">暂无数据</div>';
-    let max = 0;
-    pairs.forEach(function (p) { if (p[1] > max) max = p[1]; });
+    let max = 0, sum = 0;
+    pairs.forEach(function (p) { if (p[1] > max) max = p[1]; sum += p[1]; });
     let out = '';
     pairs.forEach(function (p) {
       const label = p[0], v = p[1];
       const pct = max ? Math.round(v / max * 100) : 0;
-      const share = total ? Math.round(v / total * 100) : 0;
+      const share = sum ? Math.round(v / sum * 100) : 0;
       out += '<div class="br"><span class="bl">' + rptEsc(label) + '</span>'
-        + '<span class="bt"><i style="width:' + Math.max(pct, 3) + '%"></i></span>'
+        + '<span class="bt"><i style="width:' + Math.max(share, 6) + '%"></i></span>'
         + '<span class="bv">' + v + ' ' + unit + ' · ' + share + '%</span></div>';
     });
     return out;
@@ -3013,8 +3013,8 @@
       + '.files{margin-top:10px;font-size:14px;color:#475467}'
       + '.files span{display:inline-block;background:#f2f4f7;border-radius:6px;padding:3px 9px;margin:0 8px 6px 0}'
       + '.empty{color:#98a2b3;font-size:15px;padding:10px 0 16px}'
-      + '.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:12px;margin:16px 0 4px}'
-      + '.kpi{background:#f0f6ff;border:1px solid #d1e3ff;border-radius:10px;padding:14px 16px}'
+      + '.kpis{display:flex;flex-wrap:wrap;gap:12px;margin:16px 0 4px}'
+      + '.kpi{flex:1 1 150px;max-width:280px;background:#f0f6ff;border:1px solid #d1e3ff;border-radius:10px;padding:14px 16px}'
       + '.kpi b{display:block;font-size:26px;color:#175cd3;line-height:1.25;font-variant-numeric:tabular-nums}'
       + '.kpi span{color:#475467;font-size:13px}'
       + '.charts{display:flex;flex-wrap:wrap;gap:26px;margin-top:24px}'
@@ -3026,9 +3026,36 @@
       + '.bt i{display:block;height:100%;background:linear-gradient(90deg,#53b1fd,#1570ef);border-radius:7px}'
       + '.bv{width:104px;color:#667085;font-size:13px;flex:none;font-variant-numeric:tabular-nums}'
       + '.dash-note{color:#667085;font-size:14px;margin-top:18px;padding-top:14px;border-top:1px dashed #e4e7ec}'
+      + '.cover-note{color:#667085;font-size:13.5px;margin-top:14px;padding-top:12px;border-top:1px dashed #e4e7ec}'
+      + '.chart.wide{flex:1 1 100%}'
+      + '.kpi i{display:block;font-style:normal;color:#98a2b3;font-size:12px;margin-top:3px}'
+      + '.plist{margin-top:18px}'
+      + '.prow{border-left:3px solid #d1e3ff;background:#f8fafc;border-radius:8px;padding:10px 14px;margin-bottom:10px}'
+      + '.prow b{font-size:16px;color:#101828}'
+      + '.prow .pn{margin-left:10px;color:#175cd3;font-size:13px;background:#e8f2ff;border-radius:999px;padding:2px 9px}'
+      + '.prow .pt{margin-top:5px;color:#667085;font-size:13.5px;line-height:1.65}'
+      + '.tlist{margin:16px 0 0;padding-left:22px}'
+      + '.tlist li{display:flex;gap:12px;align-items:flex-start;margin-bottom:11px;font-size:15px;color:#101828}'
+      + '.tlist .th{width:104px;height:68px;object-fit:cover;border-radius:8px;border:1px solid #e4e7ec;flex:none;cursor:zoom-in;background:#f2f4f7}'
+      + '.tlist .th.big{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:rgba(16,24,40,.92);z-index:99;cursor:zoom-out;border:none;border-radius:0}'
+      + '.tlist .tx{flex:1;min-width:0}'
+      + '.tlist .t{display:inline;line-height:1.55}'
+      + '.tlist em{display:inline-block;color:#98a2b3;font-size:13px;font-style:normal;margin-left:10px}'
+      + '.tlist .rn{display:inline-block;margin-left:10px;background:#e8f2ff;color:#175cd3;border-radius:999px;padding:1px 9px;font-size:13px;font-weight:600}'
+      + '.covers{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;margin-top:18px}'
+      + '.cov{margin:0}'
+      + '.cov img{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:9px;border:1px solid #e4e7ec;cursor:zoom-in;background:#f2f4f7;display:block}'
+      + '.cov img.big{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:rgba(16,24,40,.92);z-index:99;cursor:zoom-out;border:none;border-radius:0}'
+      + '.cov figcaption{margin-top:6px;font-size:14px;color:#344054;font-weight:600;line-height:1.5}'
+      + '.cov figcaption em{display:block;font-style:normal;font-weight:400;color:#98a2b3;font-size:12.5px;margin-top:1px}'
+      + '.more{margin-top:18px;border:1px solid #d1e3ff;background:#f0f6ff;color:#175cd3;font-size:14px;border-radius:999px;padding:8px 18px;cursor:pointer}'
+      + '.more:hover{background:#e3efff}'
+      + '.det{margin-top:16px;border-top:1px dashed #e4e7ec;padding-top:6px}'
+      + '.det[hidden]{display:none}'
       + 'footer{text-align:center;color:#98a2b3;font-size:13px;padding:10px 0}'
       + '.bar{position:fixed;right:22px;bottom:22px;z-index:98}'
       + '.bar button{border:none;border-radius:999px;background:#175cd3;color:#fff;font-size:15px;padding:12px 22px;box-shadow:0 6px 16px rgba(23,92,211,.35);cursor:pointer}'
+      + '@media print{.more{display:none!important}.cov img{width:150px;height:112px}.tlist .th{width:150px;height:100px}}'
       + '@media print{body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}.wrap{max-width:none;padding:0}.cover,.toc,section{box-shadow:none;border:none;border-radius:0;padding:0;margin:0 0 18px}.toc,.bar{display:none}section{page-break-before:auto}article{page-break-inside:avoid}section>h2{page-break-after:avoid}.imgs img{width:150px;height:110px}#m-dash{page-break-inside:avoid}}'
       + '@media (max-width:640px){.wrap{padding:16px 12px 60px}.cover,section{padding:18px 16px}dl{grid-template-columns:88px 1fr}}';
   }
@@ -3063,6 +3090,252 @@
     return '未命名记录';
   }
 
+  // 自定义板块的日期：第一个日期/日期区间字段
+  function rptModDate(mod, d) {
+    const fs = (mod && mod.fields) || [];
+    for (let i = 0; i < fs.length; i++) {
+      const f = fs[i];
+      if (f.type === 'date' && d[f.id]) return String(d[f.id]);
+      if (f.type === 'daterange' && d[f.id]) {
+        const e = d[f.id + '_end'];
+        return String(d[f.id]) + (e ? ' 至 ' + e : '');
+      }
+    }
+    return '';
+  }
+
+  // 按板块名/类型决定汇报里的呈现方式
+  function rptKind(sec) {
+    const L = String(sec.label || '');
+    const s = sec.store || '';
+    if (s === 'laifang' || /来访辅导|来访咨询|学生个案|个案辅导|心理咨询/.test(L)) return 'laifang';
+    if (s === 'waichu' || /学习|外出|培训|进修|参访|研修/.test(L)) return 'place';
+    if (s === 'pinxuan' || /品宣|宣传|推文|公众号|新媒体/.test(L)) return 'pinxuan';
+    if (s === 'mingdan' || /名单|名册|成员/.test(L)) return 'roster';
+    if (/学生会|学生干部|班团干部/.test(L)) return 'roster';
+    if (s === 'huodong' || /团员|团日|团课|入团|团建/.test(L)) return 'titles';
+    if (s === 'xinli' || s === 'zhuanjie' || /文件|档案|资料|转接/.test(L)) return 'files';
+    return 'cards';
+  }
+
+  function rptKpi(num, label, note) {
+    return '<div class="kpi"><b>' + num + '</b><span>' + rptEsc(label) + '</span>'
+      + (note ? '<i>' + rptEsc(note) + '</i>' : '') + '</div>';
+  }
+
+  function rptSecHead(sec, n, desc) {
+    return '<h2>' + rptEsc(sec.label) + '<span class="cnt">' + n + ' 条</span></h2>'
+      + (desc ? '<div class="sec-desc">' + desc + '</div>' : '');
+  }
+
+  function rptMoreBtn(n) {
+    return '<button class="more" type="button" data-n="' + n + '">查看详情（' + n + ' 条）</button>';
+  }
+
+  // 名单人数：读 Excel 里「姓名」列，按姓名（有班级列时按姓名+班级）去重计数
+  async function rptSheetInfo(rec) {
+    if (!window.XLSX || !rec || !rec.blob) return null;
+    const nm = String(rec.name || '');
+    const ty = String(rec.blob.type || '');
+    if (!/sheet|excel|csv|xls/i.test(ty + ' ' + nm)) return null;
+    const cell = function (v) { return String(v == null ? '' : v).replace(/\s+/g, ''); };
+    const countRow = function (r) { return (r || []).filter(function (c) { return cell(c) !== ''; }).length; };
+    try {
+      const buf = await rec.blob.arrayBuffer();
+      const wb = window.XLSX.read(buf, { type: 'array' });
+      let fallback = null;
+      for (let si = 0; si < wb.SheetNames.length; si++) {
+        const ws = wb.Sheets[wb.SheetNames[si]];
+        if (!ws) continue;
+        let rows = window.XLSX.utils.sheet_to_json(ws, { header: 1, blankrows: false, defval: '' });
+        rows = rows.filter(function (r) { return countRow(r) > 0; });
+        if (!rows.length) continue;
+
+        // 在前 8 行里找含「姓名」的表头
+        let head = -1, nameCol = -1, clsCol = -1;
+        for (let i = 0; i < Math.min(rows.length, 8) && head < 0; i++) {
+          const r = rows[i] || [];
+          for (let j = 0; j < r.length; j++) {
+            if (/姓名|名字/.test(cell(r[j]))) { head = i; nameCol = j; break; }
+          }
+        }
+        if (head >= 0) {
+          const hr = rows[head] || [];
+          for (let j = 0; j < hr.length; j++) {
+            if (/班级|班别|所在班|年级/.test(cell(hr[j]))) { clsCol = j; break; }
+          }
+          const seen = {};
+          let raw = 0;
+          for (let i = head + 1; i < rows.length; i++) {
+            const r = rows[i] || [];
+            const nv = cell(r[nameCol]);
+            if (!nv) continue;
+            if (/^(姓名|名字)$/.test(nv)) continue;
+            raw++;
+            const cv = clsCol >= 0 ? cell(r[clsCol]) : '';
+            seen[nv + '|' + cv] = 1;
+          }
+          return { n: Object.keys(seen).length, raw: raw, mode: '姓名列', sheet: wb.SheetNames[si] };
+        }
+
+        // 没有「姓名」表头：退回按数据行数（去掉大标题行与表头行）
+        const r2 = rows.slice();
+        if (countRow(r2[0]) <= 1) r2.shift();
+        if (r2.length && /姓名|序号|学号|班级|性别|职务|部门|备注|编号/.test(r2[0].map(cell).join(' '))) r2.shift();
+        if (!fallback || r2.length > fallback.n) fallback = { n: r2.length, raw: r2.length, mode: '行数', sheet: wb.SheetNames[si] };
+      }
+      return fallback;
+    } catch (e) { return null; }
+  }
+
+  // 一条记录的详情（字段表 + 正文 + 图片）
+  async function rptDetail(it, sec, fileMap, withImages) {
+    const d = it.data || {};
+    const isMod = !!sec.mod;
+    const title = isMod ? rptModTitle(sec.mod, d) : rptTitle(it);
+    const dstr = isMod ? rptModDate(sec.mod, d) : rptDateFull(it);
+    let h = '<article><h3>' + rptEsc(title) + '</h3>';
+    if (dstr) h += '<div class="date">' + rptEsc(dstr) + '</div>';
+
+    let dts = '';
+    if (isMod) {
+      (sec.mod.fields || []).forEach(function (f) {
+        if (f.id === 'f_topic' || f.label === '主题') return;
+        if (f.type === 'date' || f.type === 'daterange') return;
+        if (f.type === 'longtext') return;
+        const v = fmtVal(f, d);
+        if (!v) return;
+        dts += '<dt>' + rptEsc(f.label || f.id) + '</dt><dd>' + rptEsc(v) + '</dd>';
+      });
+    } else {
+      for (const k in d) {
+        if (RPT_TITLE_KEYS.indexOf(k) >= 0) continue;
+        if (RPT_BODY_KEYS.indexOf(k) >= 0) continue;
+        if (RPT_DATE_KEYS.indexOf(k) >= 0) continue;
+        if (k.indexOf('__') === 0) continue;
+        const v = d[k];
+        if (v === '' || v == null) continue;
+        dts += '<dt>' + rptEsc(RPT_LABEL[k] || k) + '</dt><dd>' + rptEsc(v) + '</dd>';
+      }
+    }
+    if (dts) h += '<dl>' + dts + '</dl>';
+
+    if (!isMod) {
+      for (let bi = 0; bi < RPT_BODY_KEYS.length; bi++) {
+        const bk = RPT_BODY_KEYS[bi];
+        if (d[bk]) h += '<div class="body">' + rptEsc(d[bk]) + '</div>';
+      }
+    } else {
+      (sec.mod.fields || []).forEach(function (f) {
+        if (f.type !== 'longtext') return;
+        if (d[f.id]) h += '<div class="body">' + rptEsc(d[f.id]) + '</div>';
+      });
+    }
+
+    const fs = rptAttachList(it);
+    if (fs.length) {
+      let imgs = '', others = '', nImg = 0;
+      for (let fi = 0; fi < fs.length; fi++) {
+        const ref = fs[fi];
+        const rid = (ref && typeof ref === 'object') ? ref.id : ref;
+        const rec = fileMap[rid];
+        if (!rec || !rec.blob) continue;
+        const nm = rec.name || (ref && ref.name) || ('附件' + (fi + 1));
+        if (withImages && /^image\//i.test(rec.blob.type || '') && nImg < 4) {
+          const url = await rptImage(rec.blob, 1400, 0.72);
+          if (url) { imgs += '<img src="' + url + '" alt="' + rptEsc(nm) + '" onclick="this.classList.toggle(\'big\')">'; nImg++; continue; }
+        }
+        others += '<span>' + rptEsc(nm) + '（' + rptHumanSize(rec.blob.size) + '）</span>';
+      }
+      if (imgs) h += '<div class="imgs">' + imgs + '</div>';
+      if (others) h += '<div class="files">附件：' + others + '</div>';
+    }
+    h += '</article>';
+    return h;
+  }
+
+  async function rptDetailsHtml(arr, sec, fileMap, withImages) {
+    let h = '';
+    for (let i = 0; i < arr.length; i++) {
+      h += await rptDetail(arr[i], sec, fileMap, withImages);
+      if (i % 4 === 3) await new Promise(function (r) { setTimeout(r, 0); });
+    }
+    return h;
+  }
+
+  // 封面图墙：每条记录取第一张图
+  async function rptCovers(arr, sec, fileMap, withImages, limit) {
+    if (!withImages) return '';
+    const max = limit || 12;
+    let cells = '';
+    let n = 0;
+    for (let i = 0; i < arr.length && n < max; i++) {
+      const it = arr[i];
+      const d = it.data || {};
+      const refs = rptAttachList(it);
+      let url = '';
+      for (let j = 0; j < refs.length; j++) {
+        const rid = (refs[j] && typeof refs[j] === 'object') ? refs[j].id : refs[j];
+        const rec = fileMap[rid];
+        if (rec && rec.blob && /^image\//i.test(rec.blob.type || '')) {
+          url = await rptImage(rec.blob, 900, 0.7);
+          break;
+        }
+      }
+      const title = sec.mod ? rptModTitle(sec.mod, d) : rptTitle(it);
+      const date = sec.mod ? rptModDate(sec.mod, d) : (rptDate(it) || '');
+      if (!url) continue;
+      n++;
+      cells += '<figure class="cov"><img src="' + url + '" alt="' + rptEsc(title) + '" onclick="this.classList.toggle(\'big\')">'
+        + '<figcaption>' + rptEsc(title) + (date ? '<em>' + rptEsc(String(date).slice(0, 10)) + '</em>' : '') + '</figcaption></figure>';
+    }
+    if (!cells) return '';
+    return '<div class="covers">' + cells + '</div>';
+  }
+
+  // 每条记录的首张图（缩略图用）
+  async function rptThumbs(arr, fileMap, withImages) {
+    const map = {};
+    if (!withImages) return map;
+    for (let i = 0; i < arr.length; i++) {
+      const it = arr[i];
+      const refs = rptAttachList(it);
+      for (let j = 0; j < refs.length; j++) {
+        const rid = (refs[j] && typeof refs[j] === 'object') ? refs[j].id : refs[j];
+        const rec = fileMap[rid];
+        if (rec && rec.blob && /^image\//i.test(rec.blob.type || '')) {
+          const u = await rptImage(rec.blob, 640, 0.7);
+          if (u) map[it.id] = u;
+          break;
+        }
+      }
+      if (i % 4 === 3) await new Promise(function (r) { setTimeout(r, 0); });
+    }
+    return map;
+  }
+
+  // 标题清单（可带缩略图与人数徽章）
+  function rptTitleList(arr, sec, limit, thumbs, rosterMap) {
+    const max = limit || 40;
+    const th = thumbs || {};
+    const rm = rosterMap || {};
+    let h = '<ol class="tlist">';
+    for (let i = 0; i < arr.length && i < max; i++) {
+      const it = arr[i];
+      const t = sec.mod ? rptModTitle(sec.mod, it.data || {}) : rptTitle(it);
+      let dstr = sec.mod ? rptModDate(sec.mod, it.data || {}) : (rptDate(it) || '');
+      dstr = dstr && String(dstr) >= '2000' ? String(dstr).slice(0, 10) : '';
+      const img = th[it.id];
+      h += '<li>' + (img ? '<img class="th" src="' + img + '" alt="' + rptEsc(t) + '" onclick="this.classList.toggle(\'big\')">' : '')
+        + '<div class="tx"><span class="t">' + rptEsc(t) + '</span>'
+        + (rm[it.id] != null ? '<b class="rn">' + rm[it.id] + ' 人</b>' : '')
+        + (dstr ? '<em>' + dstr + '</em>' : '') + '</div></li>';
+    }
+    h += '</ol>';
+    if (arr.length > max) h += '<div class="empty">另有 ' + (arr.length - max) + ' 条未列出，展开详情可看全部。</div>';
+    return h;
+  }
+
   async function buildReport(opts) {
     const from = opts && opts.from ? opts.from : '';
     const to = opts && opts.to ? opts.to : '';
@@ -3075,7 +3348,6 @@
     files.forEach(function (f) { fileMap[f.id] = f; });
 
     const modsAll = loadMods();
-    // 记录日期：自定义板块取它的日期字段，内置板块按内置字段，最后才退回创建时间
     function isoDate(v) {
       const t = String(v == null ? '' : v).trim();
       return /^\d{4}-\d{1,2}-\d{1,2}/.test(t) ? t.slice(0, 10) : '';
@@ -3089,11 +3361,12 @@
           if (dm) return dm;
         }
       } else {
+        // rptDate 会退回创建时间，1970 这类异常时间视为无日期
         const d = isoDate(rptDate(it));
-        if (d) return d;
+        if (d && d >= '2000-01-01') return d;
         return '';
       }
-      if (it.createdAt) {
+      if (it.createdAt && it.createdAt > 946684800000) {
         const t = new Date(it.createdAt);
         return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
       }
@@ -3116,17 +3389,60 @@
       });
     });
 
-    // 板块清单：内置 + 自定义（自定义板块的数据在 gmmod_<key>）
-    const mods = modsAll;
+    // 板块清单：内置 + 自定义
     const secs = [];
+    const MC = window.MODULE_CONFIGS || {};
     RPT_STORES.forEach(function (s) {
-      if ((groups[s[0]] || []).length) secs.push({ store: s[0], label: s[1], mod: null });
+      if (!(groups[s[0]] || []).length) return;
+      const cfg = MC[s[0]];
+      const lbl = (cfg && cfg.title) ? String(cfg.title).replace(/记录$/, '') : s[1];
+      secs.push({ store: s[0], label: lbl, mod: null });
     });
-    Object.keys(mods).forEach(function (k) {
+    Object.keys(modsAll).forEach(function (k) {
       const key = 'gmmod_' + k;
       if ((groups[key] || []).length) {
-        secs.push({ store: key, label: (mods[k] && mods[k].label) || ('自定义板块 ' + k), mod: mods[k] });
+        secs.push({ store: key, label: (modsAll[k] && modsAll[k].label) || ('自定义板块 ' + k), mod: modsAll[k] });
       }
+    });
+    // 汇报顺序：个案来访 → 心理学习 → 品宣 → 团员活动 → 成员名单 → 学生会 → 其他
+    const RPT_ORDER = { laifang: 1, waichu: 2, pinxuan: 3, huodong: 4, mingdan: 5, zhuanjie: 8, xinli: 9 };
+    function secRank(sec) {
+      if (RPT_ORDER[sec.store]) return RPT_ORDER[sec.store];
+      if (/学生会|学生干部/.test(sec.label)) return 6;
+      return 7;
+    }
+    secs.sort(function (a, b) { return secRank(a) - secRank(b); });
+
+    // 全站名单索引：哪些记录带表格、表里有多少人（生成时算好）
+    const rosterIndex = [];
+    const storeKeys = Object.keys(groups);
+    for (let ri = 0; ri < storeKeys.length; ri++) {
+      const gk = storeKeys[ri];
+      const gArr = groups[gk];
+      for (let rj = 0; rj < gArr.length; rj++) {
+        const it = gArr[rj];
+        const refs = rptAttachList(it);
+        for (let rk = 0; rk < refs.length; rk++) {
+          const rid = (refs[rk] && typeof refs[rk] === 'object') ? refs[rk].id : refs[rk];
+          const rec = fileMap[rid];
+          if (!rec) continue;
+          const info = await rptSheetInfo(rec);
+          if (info) {
+            const md = modsAll[(gk || '').replace(/^gmmod_/, '')];
+            rosterIndex.push({
+              store: gk, id: it.id,
+              title: md ? rptModTitle(md, it.data || {}) : rptTitle(it),
+              file: rec.name || '', n: info.n, raw: info.raw, mode: info.mode,
+              d: itemDate(it), u: it.updatedAt || it.createdAt || 0
+            });
+            break;
+          }
+        }
+      }
+    }
+    rosterIndex.sort(function (a, b) {
+      if ((a.d || '') !== (b.d || '')) return (b.d || '') > (a.d || '') ? 1 : -1;
+      return (b.u || 0) - (a.u || 0);
     });
 
     let totalRec = 0, totalImg = 0, totalFile = 0;
@@ -3148,104 +3464,172 @@
       + '<title>工作汇报 · ' + rptEsc(rangeText) + '</title>'
       + '<style>' + rptCss() + '</style></head><body><div class="wrap">';
 
-    // 封面
     html += '<div class="cover"><h1>工作汇报</h1>'
       + '<div class="sub">' + rptEsc(rangeText) + '　·　导出时间 ' + rptEsc(fmtTime(Date.now())) + '</div>'
       + '<div class="stats">'
       + '<div class="stat"><b>' + totalRec + '</b><span>条工作记录</span></div>'
+      + '<div class="stat"><b>' + secs.length + '</b><span>个工作板块</span></div>'
       + '<div class="stat"><b>' + totalImg + '</b><span>个附件</span></div>'
       + '<div class="stat"><b>' + (days.length || 0) + '</b><span>天日历事项</span></div>'
-      + '<div class="stat"><b>' + secs.length + '</b><span>个工作板块</span></div>'
-      + '</div></div>';
+      + '</div>'
+      + '<div class="cover-note">本页为汇总版：各板块只显示关键数据，点「查看详情」可展开原始记录；打印或存 PDF 时只输出汇总部分。</div>'
+      + '</div>';
 
-    // 目录
     if (secs.length) {
       html += '<div class="toc"><h2>目录</h2>';
-      if (totalRec) html += '<a href="#m-dash">数据概览</a>';
       secs.forEach(function (s) {
         html += '<a href="#m-' + s.store + '">' + rptEsc(s.label) + '（' + (groups[s.store] || []).length + '）</a>';
       });
       html += '</div>';
     }
 
-    // 数据概览
-    if (totalRec) html += rptDashHtml(groups);
-
-    // 各板块
     for (let si = 0; si < secs.length; si++) {
       const sec = secs[si];
       const arr = groups[sec.store] || [];
-      html += '<section id="m-' + sec.store + '"><h2>' + rptEsc(sec.label)
-        + '<span class="cnt">' + arr.length + ' 条</span></h2>';
+      const kind = rptKind(sec);
+      html += '<section id="m-' + sec.store + '">';
 
-      for (let i = 0; i < arr.length; i++) {
-        const it = arr[i];
-        const d = it.data || {};
-        const isMod = !!sec.mod;
-        const title = isMod ? rptModTitle(sec.mod, d) : rptTitle(it);
-        const dstr = isMod ? rptModDate(sec.mod, d) : rptDateFull(it);
+      if (kind === 'laifang') {
+        const people = {}, grade = {}, month = {}, prob = {};
+        let chars = 0, visits = 0;
+        arr.forEach(function (it) {
+          const d = it.data || {};
+          const nm = String(d.name || '').trim();
+          const cls = String(d.className || '').trim();
+          if (nm) people[nm + '|' + cls] = 1;
+          chars += String(d.record || d.content || '').replace(/\s/g, '').length;
+          const c = parseInt(String(d.count || '').replace(/[^\d]/g, ''), 10);
+          visits += (isFinite(c) && c > 0) ? c : 1;
+          const m = cls.match(/(高[一二三]|初[一二三])/);
+          const g = m ? m[1] : (cls ? '其他年级' : '未填班级');
+          grade[g] = (grade[g] || 0) + 1;
+          const mk = String(d.visitTime || d.date || itemDate(it) || '').slice(0, 7);
+          if (/^\d{4}-\d{2}$/.test(mk)) month[mk] = (month[mk] || 0) + 1;
+          const pb = String(d.problem || '').trim() || '未填写';
+          prob[pb] = (prob[pb] || 0) + 1;
+        });
+        const peopleN = Object.keys(people).length;
+        const gradePairs = RPT_GRADE_ORDER.filter(function (g) { return grade[g]; })
+          .map(function (g) { return [g, grade[g]]; });
+        Object.keys(grade).forEach(function (g) {
+          if (RPT_GRADE_ORDER.indexOf(g) < 0) gradePairs.push([g, grade[g]]);
+        });
+        const probPairs = Object.keys(prob).map(function (k) { return [k, prob[k]]; })
+          .sort(function (a, b) { return b[1] - a[1]; });
+        let probTop = probPairs.slice(0, 6);
+        const restP = probPairs.slice(6).reduce(function (s, p) { return s + p[1]; }, 0);
+        if (restP) probTop = probTop.concat([['其他类型', restP]]);
+        const monthPairs = Object.keys(month).sort().map(function (k) {
+          return [parseInt(k.slice(5), 10) + ' 月', month[k]];
+        });
 
-        html += '<article><h3>' + rptEsc(title) + '</h3>';
-        if (dstr) html += '<div class="date">' + rptEsc(dstr) + '</div>';
-
-        let dts = '';
-        if (isMod) {
-          (sec.mod.fields || []).forEach(function (f) {
-            if (f.id === 'f_topic' || f.label === '主题') return;
-            if (f.type === 'date' || f.type === 'daterange') return;
-            if (f.type === 'longtext') return;
-            const v = fmtVal(f, d);
-            if (!v) return;
-            dts += '<dt>' + rptEsc(f.label || f.id) + '</dt><dd>' + rptEsc(v) + '</dd>';
+        html += rptSecHead(sec, arr.length, '统计口径：人数按「姓名＋班级」去重；次数按每条记录填写的人次累加；字数为记录正文去空格后的字符数。');
+        html += '<div class="kpis">'
+          + rptKpi(peopleN, '来访学生人数', '去重')
+          + rptKpi(visits, '来访总人次', '')
+          + rptKpi(rptNum(chars), '记录总字数', '不含空格')
+          + rptKpi(arr.length, '辅导记录条数', '')
+          + '</div>';
+        html += '<div class="charts">'
+          + '<div class="chart"><h3>年级分布</h3>' + rptBars(gradePairs, '人次', visits) + '</div>'
+          + '<div class="chart"><h3>问题类型分布</h3>' + rptBars(probTop, '例', arr.length) + '</div>'
+          + '<div class="chart wide"><h3>来访时间分布（按月）</h3>' + rptBars(monthPairs, '人次', visits) + '</div>'
+          + '</div>';
+      } else if (kind === 'place') {
+        const byPlace = {};
+        arr.forEach(function (it) {
+          const d = it.data || {};
+          const p = String(d.place || '').trim() || '未填写地点';
+          (byPlace[p] = byPlace[p] || []).push({
+            t: String(d.theme || rptTitle(it) || ''),
+            d: String(d.date || itemDate(it) || '').slice(0, 10)
           });
-        } else {
-          for (const k in d) {
-            if (RPT_TITLE_KEYS.indexOf(k) >= 0) continue;
-            if (RPT_BODY_KEYS.indexOf(k) >= 0) continue;
-            if (RPT_DATE_KEYS.indexOf(k) >= 0) continue;
-            if (k.indexOf('__') === 0) continue;
-            const v = d[k];
-            if (v === '' || v == null) continue;
-            dts += '<dt>' + rptEsc(RPT_LABEL[k] || k) + '</dt><dd>' + rptEsc(v) + '</dd>';
-          }
-        }
-        if (dts) html += '<dl>' + dts + '</dl>';
-
-        if (!isMod) {
-          for (let bi = 0; bi < RPT_BODY_KEYS.length; bi++) {
-            const bk = RPT_BODY_KEYS[bi];
-            if (d[bk]) html += '<div class="body">' + rptEsc(d[bk]) + '</div>';
-          }
-        } else {
-          (sec.mod.fields || []).forEach(function (f) {
-            if (f.type !== 'longtext') return;
-            if (d[f.id]) html += '<div class="body">' + rptEsc(d[f.id]) + '</div>';
+        });
+        let rows = '';
+        Object.keys(byPlace).sort(function (a, b) { return byPlace[b].length - byPlace[a].length; })
+          .forEach(function (p) {
+            const list = byPlace[p];
+            rows += '<div class="prow"><b>' + rptEsc(p) + '</b><span class="pn">' + list.length + ' 次</span>'
+              + '<div class="pt">' + list.slice(0, 4).map(function (o) {
+                return rptEsc(o.d + '　' + o.t);
+              }).join('　·　') + (list.length > 4 ? '　…' : '') + '</div></div>';
           });
-        }
-
-        // 附件
-        const fs = rptAttachList(it);
-        if (fs.length) {
-          let imgs = '', others = '';
-          for (let fi = 0; fi < fs.length; fi++) {
-            const ref = fs[fi];
-            const rid = (ref && typeof ref === 'object') ? ref.id : ref;
-            const rec = fileMap[rid];
-            if (!rec || !rec.blob) continue;
-            totalFile++;
-            const nm = rec.name || (ref && ref.name) || ('附件' + (fi + 1));
-            if (withImages && /^image\//i.test(rec.blob.type || '')) {
-              const url = await rptImage(rec.blob, 1400, 0.72);
-              if (url) { imgs += '<img src="' + url + '" alt="' + rptEsc(nm) + '" onclick="this.classList.toggle(\'big\')">'; continue; }
-            }
-            others += '<span>' + rptEsc(nm) + '（' + rptHumanSize(rec.blob.size) + '）</span>';
+        html += rptSecHead(sec, arr.length, '按地点归并统计，同一地点多次参加的会合并显示。');
+        html += '<div class="kpis">'
+          + rptKpi(arr.length, '参加总次数', '')
+          + rptKpi(Object.keys(byPlace).length, '去过的地点', '')
+          + '</div>';
+        html += '<div class="plist">' + rows + '</div>';
+      } else if (kind === 'pinxuan') {
+        html += rptSecHead(sec, arr.length, '标题汇总，按时间倒序。');
+        html += '<div class="kpis">' + rptKpi(arr.length, '品宣推文总篇数', '') + '</div>';
+        html += rptTitleList(arr, sec, 40);
+      } else if (kind === 'roster') {
+        const own = rosterIndex.filter(function (x) { return x.store === sec.store; });
+        const kw = String(sec.label || '').replace(/工作|名单|名册|成员|记录|管理|表格|表/g, '');
+        let ext = null;
+        if (!own.length) {
+          if (kw) {
+            ext = rosterIndex.filter(function (x) {
+              return x.title.indexOf(kw) >= 0 || String(x.file).indexOf(kw) >= 0;
+            })[0] || null;
           }
-          if (imgs) html += '<div class="imgs">' + imgs + '</div>';
-          if (others) html += '<div class="files">附件：' + others + '</div>';
+          if (!ext) ext = rosterIndex[0] || null;
         }
-        html += '</article>';
-        if (i % 4 === 3) await new Promise(function (r) { setTimeout(r, 0); });
+        const mainN = own.length ? own[0].n : (ext ? ext.n : null);
+        html += rptSecHead(sec, arr.length, own.length
+          ? '人数按最新一份名单表格的「姓名」列去重统计（同一姓名＋班级只计 1 人）。'
+          : (ext ? '本板块没有名单表格，人数取自「' + rptEsc(ext.title) + '」的「姓名」列。' : '没有读到可统计的名单表格。'));
+        html += '<div class="kpis">'
+          + rptKpi(arr.length, sec.store === 'mingdan' ? '名单份数' : '记录条数', '')
+          + (mainN != null
+            ? rptKpi(mainN, '名单人数', own.length
+                ? ('最新一份表格 · ' + (own[0].mode === '姓名列' ? '姓名列去重' : '按行数'))
+                : ('来自 ' + rptEsc(ext ? ext.file : '')))
+            : rptKpi('—', '名单人数', '未找到表格'))
+          + '</div>';
+        const th1 = await rptThumbs(arr, fileMap, withImages);
+        const rm1 = {};
+        own.forEach(function (x) { rm1[x.id] = x.n; });
+        html += rptTitleList(arr, sec, 30, th1, rm1);
+      } else if (kind === 'titles') {
+        const kwT = String(sec.label || '').replace(/工作|活动|记录|管理/g, '');
+        const ro = rosterIndex.filter(function (x) {
+          return kwT && (x.title.indexOf(kwT) >= 0 || String(x.file).indexOf(kwT) >= 0);
+        })[0] || rosterIndex.filter(function (x) { return x.store === sec.store; })[0] || null;
+        html += rptSecHead(sec, arr.length, ro
+          ? ('人数按「' + rptEsc(ro.title) + '」的姓名列去重统计。')
+          : '列出每次活动的标题。');
+        html += '<div class="kpis">'
+          + rptKpi(arr.length, '活动次数', '')
+          + (ro ? rptKpi(ro.n, '名单人数', '来自 ' + (ro.file || '')) : '')
+          + '</div>';
+        html += rptTitleList(arr, sec, 30, await rptThumbs(arr, fileMap, withImages));
+      } else if (kind === 'files') {
+        let att = 0;
+        arr.forEach(function (it) { att += rptAttachList(it).length; });
+        html += rptSecHead(sec, arr.length, '');
+        html += '<div class="kpis">'
+          + rptKpi(arr.length, '记录条数', '')
+          + rptKpi(att, '附件个数', '')
+          + '</div>';
+        html += rptTitleList(arr, sec, 30);
+      } else {
+        const kwC = String(sec.label || '').replace(/工作|活动|记录|管理|课研|会议/g, '');
+        const ro = (kwC && kwC.length >= 2) ? (rosterIndex.filter(function (x) {
+          return x.title.indexOf(kwC) >= 0 || String(x.file).indexOf(kwC) >= 0;
+        })[0] || null) : null;
+        html += rptSecHead(sec, arr.length, '每次活动的标题与封面照片。');
+        html += '<div class="kpis">'
+          + rptKpi(arr.length, '记录次数', sec.mod ? '会议 / 活动' : '')
+          + (ro ? rptKpi(ro.n, '名单人数', '来自 ' + ro.name) : '')
+          + '</div>';
+        html += rptTitleList(arr, sec, 30, await rptThumbs(arr, fileMap, withImages));
       }
+
+      // 详情（默认收起，打印不输出）
+      html += rptMoreBtn(arr.length);
+      html += '<div class="det" hidden>' + await rptDetailsHtml(arr, sec, fileMap, withImages) + '</div>';
       html += '</section>';
     }
 
@@ -3253,30 +3637,23 @@
       html += '<section><h2>暂无记录</h2><div class="empty">所选时间范围内没有工作记录。换个日期范围试试，或先在网页里录入内容。</div></section>';
     }
 
-    html += '<footer>由「Lili 老师工作台」导出　·　共 ' + totalRec + ' 条记录、' + totalFile + ' 个附件　·　可离线打开</footer>'
+    html += '<footer>由「Lili 老师工作台」导出　·　共 ' + totalRec + ' 条记录、' + totalImg + ' 个附件　·　可离线打开</footer>'
       + '</div>';
 
-    if (wantPrint) {
-      html += '<scr' + 'ipt>window.addEventListener("load",function(){setTimeout(function(){window.print()},700)});</scr' + 'ipt>';
-    } else {
+    html += '<scr' + 'ipt>(function(){'
+      + 'document.addEventListener("click",function(e){'
+      + 'var b=e.target.closest?e.target.closest(".more"):null;if(!b)return;'
+      + 'var d=b.nextElementSibling;if(!d)return;'
+      + 'if(d.hasAttribute("hidden")){d.removeAttribute("hidden");b.textContent="收起详情";}'
+      + 'else{d.setAttribute("hidden","");b.textContent="查看详情（"+b.getAttribute("data-n")+" 条）";}'
+      + '});'
+      + (wantPrint ? 'window.addEventListener("load",function(){setTimeout(function(){window.print();},700)});' : '')
+      + '})();</scr' + 'ipt>';
+    if (!wantPrint) {
       html += '<div class="bar"><button onclick="window.print()">打印 / 存为 PDF</button></div>';
     }
     html += '</body></html>';
     return { html: html, count: totalRec, files: totalFile, range: rangeText };
-  }
-
-  // 自定义板块的日期：第一个日期/日期区间字段
-  function rptModDate(mod, d) {
-    const fs = (mod && mod.fields) || [];
-    for (let i = 0; i < fs.length; i++) {
-      const f = fs[i];
-      if (f.type === 'date' && d[f.id]) return String(d[f.id]);
-      if (f.type === 'daterange' && d[f.id]) {
-        const e = d[f.id + '_end'];
-        return String(d[f.id]) + (e ? ' 至 ' + e : '');
-      }
-    }
-    return '';
   }
 
   function rptLoadH2C() {
@@ -3290,7 +3667,6 @@
     });
   }
 
-  // 把报告渲染成一张长图
   async function rptToImage(html, log) {
     await rptLoadH2C();
     const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -3304,6 +3680,12 @@
     }
     const inner = document.createElement('div');
     inner.innerHTML = doc.body.innerHTML;
+    const dets = inner.querySelectorAll('.det');
+    for (let i = 0; i < dets.length; i++) dets[i].parentNode.removeChild(dets[i]);
+    const mores = inner.querySelectorAll('.more');
+    for (let i = 0; i < mores.length; i++) mores[i].parentNode.removeChild(mores[i]);
+    const bars = inner.querySelectorAll('.bar, script');
+    for (let i = 0; i < bars.length; i++) bars[i].parentNode.removeChild(bars[i]);
     stage.appendChild(inner);
     document.body.appendChild(stage);
 
@@ -3329,7 +3711,7 @@
     const todayStr = today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate());
     const body =
       '<div class="gm-bak-note">' +
-        '生成一份<b>可离线打开</b>的工作汇报册，拷到 U 盘或发微信就能看，不需要联网、不需要登录。' +
+        '生成一份<b>可离线打开</b>的工作汇报册：每个板块只显示关键数据，原始记录收在「查看详情」里。' +
       '</div>' +
       '<div class="form-row"><label>起始日期</label><input class="input" id="gm-rpt-from" type="date"></div>' +
       '<div class="form-row"><label>结束日期</label><input class="input" id="gm-rpt-to" type="date" value="' + todayStr + '"></div>' +
@@ -3337,9 +3719,9 @@
         '<input type="checkbox" id="gm-rpt-noimg" style="width:auto"> 不含图片（文件更小，只有文字）</label></div>' +
       '<div class="form-row full"><label>导出格式</label>' +
         '<div class="gm-fmt">' +
-          '<label class="gm-fmt-i"><input type="radio" name="gm-rpt-fmt" value="html" checked><span><b>网页 HTML</b>可离线打开、点图片放大，推荐存档</span></label>' +
-          '<label class="gm-fmt-i"><input type="radio" name="gm-rpt-fmt" value="pdf"><span><b>PDF</b>弹出打印窗口，选「另存为 PDF」即可交材料</span></label>' +
-          '<label class="gm-fmt-i"><input type="radio" name="gm-rpt-fmt" value="jpg"><span><b>图片 JPG</b>一整张长图，适合发微信快速看</span></label>' +
+          '<label class="gm-fmt-i"><input type="radio" name="gm-rpt-fmt" value="html" checked><span><b>网页 HTML</b>可离线打开、详情可点开，推荐存档</span></label>' +
+          '<label class="gm-fmt-i"><input type="radio" name="gm-rpt-fmt" value="pdf"><span><b>PDF</b>弹出打印窗口，选「另存为 PDF」，只输出汇总部分</span></label>' +
+          '<label class="gm-fmt-i"><input type="radio" name="gm-rpt-fmt" value="jpg"><span><b>图片 JPG</b>一整张长图（只含汇总），适合发微信</span></label>' +
         '</div>' +
       '</div>' +
       '<div class="gm-bak-log" id="gm-rpt-log">日期留空表示全部；图片会压缩到适合投影的大小。</div>';
