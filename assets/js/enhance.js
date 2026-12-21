@@ -3051,6 +3051,20 @@
       + '.more{margin-top:18px;border:1px solid #d1e3ff;background:#f0f6ff;color:#175cd3;font-size:14px;border-radius:999px;padding:8px 18px;cursor:pointer}'
       + '.more:hover{background:#e3efff}'
       + '.det{margin-top:16px;border-top:1px dashed #e4e7ec;padding-top:6px}'
+      + '.lf-grid{display:grid;grid-template-columns:1.12fr .88fr;gap:20px;margin-top:16px}'
+      + '.lf-cal{display:flex;flex-direction:column;gap:16px}'
+      + '.lf-month h4{margin:0 0 8px;font-size:14px;color:#344054}'
+      + '.lf-wk{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-bottom:5px}'
+      + '.lf-wk span{text-align:center;font-size:12px;color:#98a2b3}'
+      + '.lf-days{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}'
+      + '.lf-day{aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:8px;border:1px solid #eef1f4;font-size:13px;color:#98a2b3;gap:2px}'
+      + '.lf-day.off{border:none;background:transparent}'
+      + '.lf-day.has{background:#f0f6ff;border-color:#d1e3ff;color:#175cd3;cursor:pointer;font-weight:600}'
+      + '.lf-day.has i{font-style:normal;font-size:10px;color:#175cd3;background:#e3efff;border-radius:999px;padding:0 6px;line-height:1.4}'
+      + '.lf-day.sel{background:#175cd3;border-color:#175cd3;color:#fff}'
+      + '.lf-day.sel i{background:rgba(255,255,255,.25);color:#fff}'
+      + '.lf-side{display:flex;flex-direction:column;gap:18px}'
+      + '.lf-detail{margin-top:18px;border-top:1px dashed #e4e7ec;padding-top:14px}'
       + '.det[hidden]{display:none}'
       + 'footer{text-align:center;color:#98a2b3;font-size:13px;padding:10px 0}'
       + '.bar{position:fixed;right:22px;bottom:22px;z-index:98}'
@@ -3492,8 +3506,9 @@
       if (kind === 'laifang') {
         const people = {}, grade = {}, month = {}, prob = {};
         let chars = 0, visits = 0;
-        arr.forEach(function (it) {
-          const d = it.data || {};
+        const byDay = {};
+        for (let i = 0; i < arr.length; i++) {
+          const it = arr[i]; const d = it.data || {};
           const nm = String(d.name || '').trim();
           const cls = String(d.className || '').trim();
           if (nm) people[nm + '|' + cls] = 1;
@@ -3507,7 +3522,9 @@
           if (/^\d{4}-\d{2}$/.test(mk)) month[mk] = (month[mk] || 0) + 1;
           const pb = String(d.problem || '').trim() || '未填写';
           prob[pb] = (prob[pb] || 0) + 1;
-        });
+          const dk = isoDate(rptDate(it)) || itemDate(it);
+          (byDay[dk] = byDay[dk] || []).push(it);
+        }
         const peopleN = Object.keys(people).length;
         const gradePairs = RPT_GRADE_ORDER.filter(function (g) { return grade[g]; })
           .map(function (g) { return [g, grade[g]]; });
@@ -3517,24 +3534,75 @@
         const probPairs = Object.keys(prob).map(function (k) { return [k, prob[k]]; })
           .sort(function (a, b) { return b[1] - a[1]; });
         let probTop = probPairs.slice(0, 6);
-        const restP = probPairs.slice(6).reduce(function (s, p) { return s + p[1]; }, 0);
+        const restP = probPairs.slice(6).reduce(function (x, p) { return x + p[1]; }, 0);
         if (restP) probTop = probTop.concat([['其他类型', restP]]);
         const monthPairs = Object.keys(month).sort().map(function (k) {
           return [parseInt(k.slice(5), 10) + ' 月', month[k]];
         });
 
-        html += rptSecHead(sec, arr.length, '统计口径：人数按「姓名＋班级」去重；次数按每条记录填写的人次累加；字数为记录正文去空格后的字符数。');
+        // 详情数据（供日历点击渲染）
+        const lfData = {};
+        for (const dk in byDay) {
+          lfData[dk] = [];
+          for (let j = 0; j < byDay[dk].length; j++) {
+            const it = byDay[dk][j]; const d = it.data || {};
+            const refs = rptAttachList(it);
+            const imgs = [], files = [];
+            for (let k = 0; k < refs.length; k++) {
+              const rid = (refs[k] && typeof refs[k] === 'object') ? refs[k].id : refs[k];
+              const rec = fileMap[rid];
+              if (!rec || !rec.blob) continue;
+              const nm = rec.name || (refs[k] && refs[k].name) || ('附件' + (k + 1));
+              if (withImages && /^image\//i.test(rec.blob.type || '')) {
+                const u = await rptImage(rec.blob, 1400, 0.72);
+                if (u) { imgs.push(u); continue; }
+              }
+              files.push({ n: nm, s: rptHumanSize(rec.blob.size) });
+            }
+            lfData[dk].push({
+              title: rptEsc(rptTitle(it)), date: rptEsc(rptDateFull(it)), cls: rptEsc(d.className || ''),
+              problem: rptEsc(d.problem || ''), count: rptEsc(d.count || ''), body: rptEsc(d.record || ''),
+              imgs: imgs, files: files.map(function (f) { return { n: rptEsc(f.n), s: f.s }; })
+            });
+          }
+        }
+
+        // 学期日历
+        const yms = Array.from(new Set(Object.keys(byDay).map(function (k) { return k.slice(0, 7); }))).sort();
+        let cal = '';
+        yms.forEach(function (ym) {
+          const parts = ym.split('-'); const y = +parts[0], M = +parts[1];
+          const firstWd = new Date(y, M - 1, 1).getDay();
+          const dim = new Date(y, M, 0).getDate();
+          let cells = '';
+          for (let w = 0; w < firstWd; w++) cells += '<div class="lf-day off"></div>';
+          for (let dd = 1; dd <= dim; dd++) {
+            const k = y + '-' + parts[1] + '-' + String(dd).padStart(2, '0');
+            const n = (byDay[k] || []).length;
+            cells += n
+              ? '<div class="lf-day has" data-date="' + k + '"><span>' + dd + '</span><i>' + n + '</i></div>'
+              : '<div class="lf-day"><span>' + dd + '</span></div>';
+          }
+          cal += '<div class="lf-month"><h4>' + y + ' 年 ' + M + ' 月</h4>'
+            + '<div class="lf-wk">' + ['日','一','二','三','四','五','六'].map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div>'
+            + '<div class="lf-days">' + cells + '</div></div>';
+        });
+
+        html += rptSecHead(sec, arr.length, '点击日历中带圆点的日期，查看当天个案记录；人数按「姓名＋班级」去重，字数为正文去空格后的字符数。');
         html += '<div class="kpis">'
           + rptKpi(peopleN, '来访学生人数', '去重')
           + rptKpi(visits, '来访总人次', '')
           + rptKpi(rptNum(chars), '记录总字数', '不含空格')
           + rptKpi(arr.length, '辅导记录条数', '')
           + '</div>';
-        html += '<div class="charts">'
+        html += '<div class="lf-grid"><div class="lf-cal">' + cal + '</div><div class="lf-side">'
           + '<div class="chart"><h3>年级分布</h3>' + rptBars(gradePairs, '人次', visits) + '</div>'
           + '<div class="chart"><h3>问题类型分布</h3>' + rptBars(probTop, '例', arr.length) + '</div>'
-          + '<div class="chart wide"><h3>来访时间分布（按月）</h3>' + rptBars(monthPairs, '人次', visits) + '</div>'
-          + '</div>';
+          + '<div class="chart"><h3>来访时间分布（按月）</h3>' + rptBars(monthPairs, '人次', visits) + '</div>'
+          + '</div></div>';
+        html += '<div class="lf-detail" id="lf-detail"><div class="empty">日历中带圆点的日期可点击，展开当天来访个案记录。</div></div>';
+        let lfJson = JSON.stringify(lfData).replace(/</g, '\u003c');
+        html += '<scr' + 'ipt type="application/json" id="lf-data">' + lfJson + '</scr' + 'ipt>';
       } else if (kind === 'place') {
         const byPlace = {};
         arr.forEach(function (it) {
@@ -3561,9 +3629,9 @@
           + '</div>';
         html += '<div class="plist">' + rows + '</div>';
       } else if (kind === 'pinxuan') {
-        html += rptSecHead(sec, arr.length, '标题汇总，按时间倒序。');
+        html += rptSecHead(sec, arr.length, '标题汇总，按时间倒序，配图为对应推文/活动照片。');
         html += '<div class="kpis">' + rptKpi(arr.length, '品宣推文总篇数', '') + '</div>';
-        html += rptTitleList(arr, sec, 40);
+        html += rptTitleList(arr, sec, 40, await rptThumbs(arr, fileMap, withImages));
       } else if (kind === 'roster') {
         const own = rosterIndex.filter(function (x) { return x.store === sec.store; });
         const kw = String(sec.label || '').replace(/工作|名单|名册|成员|记录|管理|表格|表/g, '');
@@ -3641,14 +3709,31 @@
       + '</div>';
 
     html += '<scr' + 'ipt>(function(){'
-      + 'document.addEventListener("click",function(e){'
-      + 'var b=e.target.closest?e.target.closest(".more"):null;if(!b)return;'
-      + 'var d=b.nextElementSibling;if(!d)return;'
-      + 'if(d.hasAttribute("hidden")){d.removeAttribute("hidden");b.textContent="收起详情";}'
-      + 'else{d.setAttribute("hidden","");b.textContent="查看详情（"+b.getAttribute("data-n")+" 条）";}'
+      + 'function lfArt(r){'
+      + 'var h=\'<article><h3>\'+r.title+\'</h3>\';'
+      + 'if(r.date)h+=\'<div class="date">\'+r.date+\'</div>\';'
+      + 'var dl=\'\';'
+      + 'if(r.cls)dl+=\'<dt>班级</dt><dd>\'+r.cls+\'</dd>\';'
+      + 'if(r.problem)dl+=\'<dt>问题类型</dt><dd>\'+r.problem+\'</dd>\';'
+      + 'if(r.count)dl+=\'<dt>次数</dt><dd>\'+r.count+\'</dd>\';'
+      + 'if(dl)h+=\'<dl>\'+dl+\'</dl>\';'
+      + 'if(r.body)h+=\'<div class="body">\'+r.body+\'</div>\';'
+      + 'if(r.imgs&&r.imgs.length)h+=\'<div class="imgs">\'+r.imgs.map(function(u){return \'<img src="\'+u+\'">\';}).join(\'\')+\'</div>\';'
+      + 'if(r.files&&r.files.length)h+=\'<div class="files">附件：\'+r.files.map(function(f){return \'<span>\'+f.n+\'（\'+f.s+\'）</span>\';}).join(\'\')+\'</div>\';'
+      + 'h+=\'</article>\';return h;'
+      + '}'
+      + 'document.addEventListener(\'click\',function(e){'
+      + 'var b=e.target.closest?e.target.closest(\'.more\'):null;'
+      + 'if(b){var d=b.nextElementSibling;if(d){if(d.hasAttribute(\'hidden\')){d.removeAttribute(\'hidden\');b.textContent=\'收起详情\';}else{d.setAttribute(\'hidden\',\'\');b.textContent=\'查看详情（\'+b.getAttribute(\'data-n\')+\' 条）\';}}return;}'
+      + 'var el=e.target.closest?e.target.closest(\'.lf-day.has\'):null;if(!el)return;'
+      + 'document.querySelectorAll(\'.lf-day\').forEach(function(x){x.classList.remove(\'sel\')});'
+      + 'el.classList.add(\'sel\');'
+      + 'var lr=JSON.parse(document.getElementById(\'lf-data\').textContent)[el.dataset.date]||[];'
+      + 'document.getElementById(\'lf-detail\').innerHTML=lr.map(lfArt).join(\'\')||\'<div class="empty">该天没有记录</div>\';'
       + '});'
       + (wantPrint ? 'window.addEventListener("load",function(){setTimeout(function(){window.print();},700)});' : '')
       + '})();</scr' + 'ipt>';
+
     if (!wantPrint) {
       html += '<div class="bar"><button onclick="window.print()">打印 / 存为 PDF</button></div>';
     }
