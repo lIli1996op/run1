@@ -2467,6 +2467,46 @@
     });
   }
 
+  // 把附件读成 bytea hex 串（\x…），供 PostgREST 写入真正的二进制
+  function supaBlobToHex(blob) {
+    return new Promise(function (res, rej) {
+      const r = new FileReader();
+      r.onload = function () {
+        const b = new Uint8Array(r.result);
+        let h = '\\x';
+        for (let i = 0; i < b.length; i++) h += b[i].toString(16).padStart(2, '0');
+        res(h);
+      };
+      r.onerror = function () { rej(new Error('附件读取失败')); };
+      r.readAsArrayBuffer(blob);
+    });
+  }
+
+  // 上传前压缩大图：最长边 1600px、JPEG 0.75；非图片或压缩后更大则保留原图
+  function supaCompressImage(blob) {
+    return new Promise(function (resolve) {
+      if (!blob || !blob.type || blob.type.indexOf('image/') !== 0) return resolve(blob);
+      var img = new Image();
+      var url = URL.createObjectURL(blob);
+      img.onload = function () {
+        var MAX = 1600, w = img.width, h = img.height;
+        if (w > MAX || h > MAX) {
+          var k = MAX / Math.max(w, h);
+          w = Math.round(w * k); h = Math.round(h * k);
+        }
+        var cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        cv.getContext('2d').drawImage(img, 0, 0, w, h);
+        cv.toBlob(function (b) {
+          URL.revokeObjectURL(url);
+          resolve(b || blob);
+        }, 'image/jpeg', 0.75);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); resolve(blob); };
+      img.src = url;
+    });
+  }
+
   function supaDecodeBytea(val) {
     if (val == null) return new Uint8Array();
     if (typeof val === 'string') {
@@ -2512,9 +2552,11 @@
       if (!f || !f.blob) continue;
       if (have[f.id]) { skipped++; continue; }
       say('上传附件 ' + (i + 1) + '/' + files.length + '：' + (f.name || ''));
-      const b64 = await supaBlobToB64(f.blob);
+      let useBlob = f.blob;
+      try { const c = await supaCompressImage(f.blob); if (c && c.size < useBlob.size) useBlob = c; } catch (e) {}
+      const hex = await supaBlobToHex(useBlob);
       await supaFetch('files?on_conflict=id', { method: 'POST', body: {
-        id: f.id, name: f.name, type: f.type, size: f.size || f.blob.size, blob: b64
+        id: f.id, name: f.name, type: useBlob.type, size: useBlob.size, blob: hex
       }});
       sent++;
     }
@@ -2528,7 +2570,8 @@
     say('正在读取云端数据…');
     const rItems = await supaFetch('items?select=*');
     const rDays = await supaFetch('calendar?select=*');
-    const rFiles = await supaFetch('files?select=*');
+    // 附件只先取 id 清单；本地没有的再逐条单独拉 blob，避免一次性回读全部大附件超时
+    const rFileIds = await supaFetch('files?select=id');
 
     if (opts.wipeFirst) await idbClear(['items', 'calendar', 'files']);
     for (let i = 0; i < (rItems || []).length; i++) {
@@ -2543,11 +2586,15 @@
       await DB.putDay({ date: d.date, items: d.items || [] });
     }
     let got = 0, have = 0;
-    for (let i = 0; i < (rFiles || []).length; i++) {
-      const f = rFiles[i];
-      const local = await DB.getFile(f.id);
+    const total = (rFileIds || []).length;
+    for (let i = 0; i < total; i++) {
+      const rid = rFileIds[i].id;
+      const local = await DB.getFile(rid);
       if (local) { have++; continue; }
-      say('下载附件 ' + (i + 1) + '/' + rFiles.length + '：' + (f.name || ''));
+      say('下载附件 ' + (i + 1) + '/' + total + '：' + rid);
+      const rows = await supaFetch('files?select=*&id=eq.' + encodeURIComponent(rid));
+      const f = (rows || [])[0];
+      if (!f) continue;
       const bytes = supaDecodeBytea(f.blob);
       await DB.putFile({
         id: f.id, name: f.name, type: f.type, size: f.size,
@@ -2556,7 +2603,7 @@
       got++;
     }
     setSupaLast(Date.now());
-    return { items: (rItems || []).length, files: rFiles.length, got: got, have: have };
+    return { items: (rItems || []).length, files: total, got: got, have: have };
   }
 
   async function supaSelfTest() {
