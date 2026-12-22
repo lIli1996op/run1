@@ -2405,6 +2405,182 @@
 
 
   // ========================================================================
+  // 追加 C2：Supabase 云同步（REST 直连）
+  //  - items / files / calendar 三张表与本地 IndexedDB 一一对应
+  //  - 上传：本地记录、附件、日历事项 upsert 到云端；已存在附件跳过
+  //  - 下载：云端数据合并 / 清空后写回本地
+  // ========================================================================
+  const SUPA_URL = 'https://igturbwyssewzpdcdigx.supabase.co';
+  const SUPA_KEY = 'sb_publishable_4THMm4DNm9bnou3CbSQhqA_jQ98O0qo';
+  const SUPA_LAST_KEY = 'lili_supa_last_v1';
+
+  function supaLast() { try { return parseInt(localStorage.getItem(SUPA_LAST_KEY) || '0', 10) || 0; } catch (e) { return 0; } }
+  function setSupaLast(t) { try { localStorage.setItem(SUPA_LAST_KEY, String(t)); } catch (e) {} }
+
+  function supaIso(ts) {
+    const n = Number(ts) || 0;
+    const d = n > 946684800000 ? new Date(n) : new Date();
+    return d.toISOString();
+  }
+  function supaFromIso(v) {
+    if (!v) return Date.now();
+    const t = new Date(v).getTime();
+    return isNaN(t) ? Date.now() : t;
+  }
+
+  async function supaFetch(path, options) {
+    const opt = options || {};
+    const headers = {
+      apikey: SUPA_KEY,
+      Authorization: 'Bearer ' + SUPA_KEY,
+      'Content-Type': 'application/json',
+      Prefer: opt.prefer || 'return=representation,resolution=merge-duplicates'
+    };
+    const resp = await fetch(SUPA_URL + '/rest/v1/' + path, {
+      method: opt.method || 'GET',
+      headers: headers,
+      body: opt.body ? JSON.stringify(opt.body) : undefined
+    });
+    if (!resp.ok) {
+      const txt = await resp.text();
+      throw new Error('云端返回 ' + resp.status + '：' + txt.slice(0, 180));
+    }
+    const ct = resp.headers.get('content-type') || '';
+    return ct.indexOf('json') >= 0 ? resp.json() : resp.text();
+  }
+
+  async function supaBatchUpsert(table, rows, conflict) {
+    if (!rows.length) return;
+    const size = 50;
+    for (let i = 0; i < rows.length; i += size) {
+      const chunk = rows.slice(i, i + size);
+      await supaFetch(table + '?on_conflict=' + conflict, { method: 'POST', body: chunk });
+    }
+  }
+
+  function supaBlobToB64(blob) {
+    return new Promise(function (res, rej) {
+      const r = new FileReader();
+      r.onload = function () { res(String(r.result || '').split(',')[1] || ''); };
+      r.onerror = function () { rej(new Error('附件读取失败')); };
+      r.readAsDataURL(blob);
+    });
+  }
+
+  function supaDecodeBytea(val) {
+    if (val == null) return new Uint8Array();
+    if (typeof val === 'string') {
+      if (val.indexOf('\\x') === 0) {
+        const hex = val.slice(2), u = new Uint8Array(hex.length / 2);
+        for (let i = 0; i < u.length; i++) u[i] = parseInt(hex.substr(i * 2, 2), 16);
+        return u;
+      }
+      const bin = atob(val), u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      return u;
+    }
+    return new Uint8Array(val);
+  }
+
+  async function supaUpload(onProgress) {
+    const say = function (m) { if (onProgress) onProgress(m); };
+    const items = await idbAll('items');
+    const days = await idbAll('calendar');
+    const files = await idbAll('files');
+
+    say('正在上传记录…');
+    const rows = items.map(function (it) {
+      return {
+        id: it.id, store: it.store, data: it.data || {}, files: it.files || [],
+        created_at: supaIso(it.createdAt), updated_at: supaIso(it.updatedAt || it.createdAt)
+      };
+    });
+    await supaBatchUpsert('items', rows, 'id');
+
+    const crows = days.map(function (d) {
+      return { date: d.date, items: d.items || [], updated_at: supaIso(Date.now()) };
+    });
+    await supaBatchUpsert('calendar', crows, 'date');
+
+    say('正在核对附件…');
+    const remote = await supaFetch('files?select=id');
+    const have = {};
+    (remote || []).forEach(function (r) { have[r.id] = 1; });
+    let sent = 0, skipped = 0;
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      if (!f || !f.blob) continue;
+      if (have[f.id]) { skipped++; continue; }
+      say('上传附件 ' + (i + 1) + '/' + files.length + '：' + (f.name || ''));
+      const b64 = await supaBlobToB64(f.blob);
+      await supaFetch('files?on_conflict=id', { method: 'POST', body: {
+        id: f.id, name: f.name, type: f.type, size: f.size || f.blob.size, blob: b64
+      }});
+      sent++;
+    }
+    setSupaLast(Date.now());
+    return { items: items.length, files: files.length, sent: sent, skipped: skipped };
+  }
+
+  async function supaRestore(opts, onProgress) {
+    opts = opts || {};
+    const say = function (m) { if (onProgress) onProgress(m); };
+    say('正在读取云端数据…');
+    const rItems = await supaFetch('items?select=*');
+    const rDays = await supaFetch('calendar?select=*');
+    const rFiles = await supaFetch('files?select=*');
+
+    if (opts.wipeFirst) await idbClear(['items', 'calendar', 'files']);
+    for (let i = 0; i < (rItems || []).length; i++) {
+      const it = rItems[i];
+      await DB.putItem({
+        id: it.id, store: it.store, data: it.data || {}, files: it.files || [],
+        createdAt: supaFromIso(it.created_at), updatedAt: supaFromIso(it.updated_at)
+      });
+    }
+    for (let i = 0; i < (rDays || []).length; i++) {
+      const d = rDays[i];
+      await DB.putDay({ date: d.date, items: d.items || [] });
+    }
+    let got = 0, have = 0;
+    for (let i = 0; i < (rFiles || []).length; i++) {
+      const f = rFiles[i];
+      const local = await DB.getFile(f.id);
+      if (local) { have++; continue; }
+      say('下载附件 ' + (i + 1) + '/' + rFiles.length + '：' + (f.name || ''));
+      const bytes = supaDecodeBytea(f.blob);
+      await DB.putFile({
+        id: f.id, name: f.name, type: f.type, size: f.size,
+        blob: new Blob([bytes], { type: f.type || 'application/octet-stream' })
+      });
+      got++;
+    }
+    setSupaLast(Date.now());
+    return { items: (rItems || []).length, files: rFiles.length, got: got, have: have };
+  }
+
+  async function supaSelfTest() {
+    const steps = [];
+    const push = function (name, ok, detail) { steps.push({ name: name, ok: ok, detail: detail || '' }); };
+    try {
+      await supaFetch('items?select=id&limit=1');
+      push('云端连接', true, '接口可访问');
+    } catch (e) {
+      push('云端连接', false, e.message);
+      return steps;
+    }
+    try {
+      const fi = await supaFetch('files?select=id&limit=1');
+      push('附件表', true, (fi || []).length + ' 个附件');
+    } catch (e) { push('附件表', false, e.message); }
+    try {
+      const ca = await supaFetch('calendar?select=date&limit=1');
+      push('日历表', true, (ca || []).length + ' 天事项');
+    } catch (e) { push('日历表', false, e.message); }
+    return steps;
+  }
+
+  // ========================================================================
   // 追加 C：腾讯云 CloudBase 同步（端到端加密）
   //  - 云端只存密文；密钥由「同步码」经 PBKDF2 派生，服务器与腾讯云都拿不到明文
   //  - 存放路径由同步码的 SHA-256 派生，不可枚举、不可猜测
@@ -2678,16 +2854,12 @@
   }
 
   function openCloudPanel() {
-    const saved = cloudPass();
     const html =
       '<div class="gm-bak-note">' +
-        '云端只保存<b>加密后的密文</b>，同步码不存云端。换设备时输入同一个同步码即可解密。<br>' +
-        '同步码忘了就解不开云端那份（本地数据仍在），请记在只有你能看到的地方。' +
+        '云端保存你录入的记录、附件与日历事项；换设备打开同一站点后，点「从云端更新」即可取回。<br>' +
+        '上传会把本机数据写入云端（同一条记录以本机为准覆盖）；下载可选择合并，或先清空本机再恢复。' +
       '</div>' +
-      '<div class="form-row full"><label>同步码</label>' +
-        '<div class="gm-pw"><input class="input" id="gm-cloud-pass" type="password" placeholder="8 位以上，自己定，别用生日和手机号" autocomplete="off" value="' + esc(saved) + '"></div>' +
-      '</div>' +
-      '<div class="gm-bak-log" id="gm-cloud-log">上次同步：' + fmtTime(cloudLast()) + '</div>' +
+      '<div class="gm-bak-log" id="gm-cloud-log">上次同步：' + fmtTime(supaLast()) + '</div>' +
       '<div class="gm-bak-acts">' +
         '<button class="btn btn-primary" id="gm-cloud-up" type="button">⬆ 上传到云端</button>' +
         '<button class="btn" id="gm-cloud-down" type="button">⬇ 从云端更新</button>' +
@@ -2695,33 +2867,24 @@
       '</div>' +
       '<div id="gm-cloud-steps" style="margin-top:10px"></div>';
     openStackedModal({
-      title: '☁ 云同步（腾讯云）',
+      title: '☁ 云同步（Supabase）',
       body: html,
       footer: '<button class="btn" id="gm-cloud-close" type="button">关闭</button>',
       onMount: function (ctx) {
         const log = function (m) { const el = ctx.body.querySelector('#gm-cloud-log'); if (el) el.textContent = m || ''; };
         const stepsBox = ctx.body.querySelector('#gm-cloud-steps');
-        const input = ctx.body.querySelector('#gm-cloud-pass');
-        addEye(input);
         const busy = function (b) {
           ['gm-cloud-up', 'gm-cloud-down', 'gm-cloud-test'].forEach(function (id) {
             const el = ctx.body.querySelector('#' + id); if (el) el.disabled = b;
           });
         };
-        const readPass = function () {
-          const v = (input.value || '').trim();
-          if (v.length < 8) { UI.toast('同步码至少 8 位', 'error'); return ''; }
-          setCloudPass(v);
-          return v;
-        };
         ctx.foot.querySelector('#gm-cloud-close').addEventListener('click', ctx.close);
 
         ctx.body.querySelector('#gm-cloud-up').addEventListener('click', async function () {
-          const p = readPass(); if (!p) return;
-          if (!confirm('将把当前设备的数据上传（覆盖云端）。确定继续？')) return;
+          if (!confirm('将把当前设备的数据上传（写入云端，同一条记录以本机为准覆盖）。确定继续？')) return;
           busy(true);
           try {
-            const r = await cloudUpload(p, log);
+            const r = await supaUpload(log);
             log('上传完成：' + r.items + ' 条记录、' + r.files + ' 个附件（新增 ' + r.sent + '，跳过 ' + r.skipped + '）· ' + fmtTime(Date.now()));
             UI.toast('已上传到云端', 'success');
           } catch (e) {
@@ -2732,12 +2895,11 @@
         });
 
         ctx.body.querySelector('#gm-cloud-down').addEventListener('click', async function () {
-          const p = readPass(); if (!p) return;
-          const wipe = confirm('是否先用云端数据覆盖本机？\n\n确定＝先清空本机再恢复（推荐在手机或新设备上这样做）\n取消＝合并到现有数据（同 ID 会被覆盖）');
+          const wipe = confirm('是否先用云端数据覆盖本机？\n\n确定＝先清空本机再恢复（推荐在新设备上这样做）\n取消＝合并到现有数据（同 ID 会被覆盖）');
           busy(true);
           try {
-            const r = await cloudRestore(p, { wipeFirst: wipe }, log);
-            log('更新完成：' + r.items + ' 条记录、附件新增 ' + r.got + '（已有 ' + r.have + '）· 云端版本 ' + fmtTime(r.updatedAt));
+            const r = await supaRestore({ wipeFirst: wipe }, log);
+            log('更新完成：' + r.items + ' 条记录、附件新增 ' + r.got + '（已有 ' + r.have + '）· ' + fmtTime(Date.now()));
             UI.toast('已从云端更新，即将刷新', 'success');
             setTimeout(function () { location.reload(); }, 1200);
           } catch (e) {
@@ -2751,7 +2913,7 @@
           busy(true);
           stepsBox.innerHTML = '<div class="gm-bak-log">正在检测…</div>';
           try {
-            const steps = await cloudSelfTest();
+            const steps = await supaSelfTest();
             stepsBox.innerHTML = steps.map(function (s) {
               return '<div class="gm-bak-log" style="color:' + (s.ok ? '#0d9488' : '#c0392b') + '">' +
                 (s.ok ? '✓ ' : '✗ ') + esc(s.name) + (s.detail ? '　<span style="color:#64748b;font-weight:400">' + esc(s.detail) + '</span>' : '') + '</div>';
