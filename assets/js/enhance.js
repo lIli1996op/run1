@@ -1880,10 +1880,11 @@
     // —— 侧边目录自定义 ——
     // 注意：boot 内部调用的是闭包版 renderNav/go，不经过 window.APP，
     // 故用 MutationObserver 监听导航首次渲染完成后再解析/接管。
-    const navObs = new MutationObserver(function () { syncNav(); });
+    const navObs = new MutationObserver(function () { syncNav(); autoRestoreOnce(); });
     const navNode = document.getElementById('nav');
     if (navNode) navObs.observe(navNode, { childList: true });
     syncNav(); // 若补丁前已渲染
+    if (navNode && navNode.children.length) autoRestoreOnce();
     // 侧边栏点击（捕获）：同步自定义名称到页面标题
     const side = document.querySelector('.sidebar');
     if (side) side.addEventListener('click', function () {
@@ -2970,6 +2971,50 @@
           } finally { busy(false); }
         });
       }
+    });
+  }
+
+  // ================= 追加 D：后台自动同步 =================
+  //  - 写操作（记录/附件/日历）后防抖 15 秒增量上传，不打断录入
+  //  - 打开网页进入主页后，自动从云端合并一次（不清空本机）
+  //  - 离线或失败时静默保留待同步状态，下次写操作/启动再重试；手动按钮保留
+  let autoTimer = null, autoSyncing = false, autoDirty = false, autoRestored = false;
+
+  function scheduleAutoSync() {
+    autoDirty = true;
+    if (autoSyncing) return;
+    if (autoTimer) clearTimeout(autoTimer);
+    autoTimer = setTimeout(autoSyncNow, 15000);
+  }
+
+  async function autoSyncNow() {
+    if (autoSyncing) return;
+    autoSyncing = true;
+    try {
+      await supaUpload(function () {});
+      autoDirty = false;
+    } catch (e) { /* 保留待同步状态，稍后重试 */ }
+    finally {
+      autoSyncing = false;
+      if (autoDirty) scheduleAutoSync();
+    }
+  }
+
+  async function autoRestoreOnce() {
+    if (autoRestored) return;
+    autoRestored = true;
+    try { await supaRestore({ wipeFirst: false }, function () {}); } catch (e) { /* 离线/失败静默 */ }
+  }
+
+  function hookAutoSync() {
+    ['putItem', 'deleteItem', 'putFile', 'deleteFile', 'putDay'].forEach(function (m) {
+      if (typeof window.DB[m] !== 'function') return;
+      const orig = window.DB[m].bind(window.DB);
+      window.DB[m] = async function () {
+        const r = await orig.apply(null, arguments);
+        scheduleAutoSync();
+        return r;
+      };
     });
   }
 
@@ -4088,6 +4133,7 @@
     enhanceLoginScreen();
     // 菜单管理按钮（sidebar 静态存在，挂一次即可）
     injectNavManageBtn();
+    hookAutoSync();
     initExtras();
     console.log('[GM+] Lili 老师工作台 · 功能增强版 已加载');
   }
